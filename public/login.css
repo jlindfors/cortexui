@@ -1,0 +1,38 @@
+/* CortexUI sign-in page: the app's near-black page and navy cover, in the chosen theme colour (see theme.js). */
+:root{color-scheme:dark;--bg:#0a0b0d;--ink:#e6e9ee;--muted:#929cab;--line:#23272f;--soft:#121419;
+--moss:#0b1324;--moss2:#14233f;--mossInk:#e6eefb;--mossMuted:#9fb3d1;--sprout:#7cb8ff;--leaf:#6eaaff;--onAccent:#0b1324;--ember:#ff8a65;
+--ui:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--ui);display:grid;place-items:center;align-content:center;gap:18px;padding:24px;overflow:hidden;position:relative}
+.glow{position:fixed;inset:0;pointer-events:none;background:
+  radial-gradient(60vmax 50vmax at 15% 10%,color-mix(in srgb,var(--moss2) 90%,transparent),transparent 70%),
+  radial-gradient(45vmax 40vmax at 90% 95%,color-mix(in srgb,var(--leaf) 12%,transparent),transparent 70%)}
+.card{position:relative;width:min(380px,100%);background:color-mix(in srgb,var(--moss) 88%,var(--bg));border:1px solid color-mix(in srgb,var(--leaf) 16%,var(--line));border-radius:18px;padding:30px 28px 26px;box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.02) inset}
+.brand{display:flex;align-items:center;gap:10px;justify-content:center}
+.logo{width:34px;height:34px;color:var(--sprout)}
+h1{margin:0;font:600 26px/1.1 var(--ui);letter-spacing:-.02em;color:var(--mossInk)}
+.sub{margin:8px 0 22px;text-align:center;color:var(--mossMuted);font-size:14px}
+form{display:grid;gap:6px}
+label{font:500 13px var(--ui);color:var(--mossMuted);margin-top:6px}
+input:not([type=checkbox]){width:100%;font:16px var(--ui);color:var(--ink);background:rgba(0,0,0,.28);border:1px solid color-mix(in srgb,var(--mossMuted) 22%,transparent);border-radius:10px;padding:11px 12px;outline:0;transition:border-color .15s,box-shadow .15s}
+input:not([type=checkbox]):focus{border-color:var(--leaf);box-shadow:0 0 0 3px color-mix(in srgb,var(--leaf) 22%,transparent)}
+.pw{position:relative}
+.pw input{padding-right:46px}
+#show{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;background:none;color:var(--mossMuted);border-radius:8px;cursor:pointer;display:grid;place-items:center}
+#show:hover{color:var(--mossInk);background:rgba(255,255,255,.06)}
+#show svg{width:20px;height:20px}
+#show[aria-pressed=true] .slash{display:none}
+.keep{display:flex;align-items:center;gap:9px;margin:12px 0 2px;font-size:13.5px;color:var(--mossInk);cursor:pointer}
+.keep input{width:17px;height:17px;margin:0;accent-color:var(--leaf)}
+#err{margin:8px 0 0;padding:9px 12px;border-radius:9px;background:color-mix(in srgb,var(--ember) 14%,transparent);color:#ffc2ad;font-size:13.5px}
+#go{margin-top:14px;font:600 15px var(--ui);color:var(--onAccent);background:var(--sprout);border:0;border-radius:10px;padding:12px;cursor:pointer;transition:filter .15s,transform .05s}
+#go:hover{filter:brightness(1.08)}
+#go:active{transform:translateY(1px)}
+#go:disabled{opacity:.65;cursor:default}
+#go:focus-visible,#show:focus-visible,.keep input:focus-visible{outline:2px solid var(--leaf);outline-offset:2px}
+.foot{position:relative;margin:0;color:var(--muted);font-size:12.5px;text-align:center}
+.card.shake{animation:shake .32s}
+@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+@media (prefers-reduced-motion:reduce){.card.shake{animation:none}}
+@media (max-width:420px){.card{padding:24px 18px 20px;border-radius:14px}}

@@ -1,0 +1,26 @@
+services:
+  cortexui:
+    build: .
+    # docker compose up -d pulls this image; add --build to build it from this folder instead.
+    image: ghcr.io/jlindfors/cortexui:latest
+    container_name: cortexui
+    restart: unless-stopped
+    ports:
+      - "${CORTEXUI_PORT:-8080}:8080"
+    environment:
+      # Leave the password blank only if CortexUI sits behind your own login (Tailscale, Authelia, etc.).
+      CORTEXUI_USER: ${CORTEXUI_USER:-cortexui}
+      CORTEXUI_PASSWORD: ${CORTEXUI_PASSWORD:-}
+      CORTEXUI_WORKSPACE: ${CORTEXUI_WORKSPACE:-Personal}
+      # Set to true to let link previews read pages on your own network (192.168.x.x and so on).
+      CORTEXUI_LINK_PREVIEW_PRIVATE: ${CORTEXUI_LINK_PREVIEW_PRIVATE:-false}
+      # Optional: a folder of existing .md notes to bring in once, on first start.
+      IMPORT_DIR: /import
+    volumes:
+      # Everything CortexUI keeps (notes, people, pasted images and files) lives in this volume.
+      - cortexui-data:/data
+      # Read only. Put an existing vault of .md files here to import it the first time CortexUI starts.
+      - ./vault:/import:ro
+
+volumes:
+  cortexui-data:

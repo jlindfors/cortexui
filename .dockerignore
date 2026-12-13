@@ -1,0 +1,9 @@
+node_modules
+vault
+data
+*.log
+.env
+.env.example
+.git
+editor/node_modules
+.meta-*.json

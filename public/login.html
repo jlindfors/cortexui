@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · CortexUI</title>
+<meta name="theme-color" content="#0b1324">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="login.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<div class="glow" aria-hidden="true"></div>
+<main class="card">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 6.4A8 8 0 1 0 17.6 17.6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M12 12 17.6 6.4M12 12 17.6 17.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><circle cx="17.6" cy="6.4" r="1.9" fill="currentColor"/><circle cx="17.6" cy="17.6" r="1.9" fill="currentColor"/></svg>
+    <h1>CortexUI</h1>
+  </div>
+  <p class="sub">Sign in to your notes</p>
+  <form id="f" novalidate>
+    <label for="u">Username</label>
+    <input id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required autofocus>
+    <label for="p">Password</label>
+    <div class="pw">
+      <input id="p" name="password" type="password" autocomplete="current-password" maxlength="200" required>
+      <button type="button" id="show" aria-label="Show password" aria-pressed="false" title="Show password">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8" fill="none"/><path class="slash" d="M4 4l16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <label class="keep"><input type="checkbox" id="k" checked> Keep me signed in on this device</label>
+    <p id="err" role="alert" hidden></p>
+    <button type="submit" id="go">Sign in</button>
+  </form>
+</main>
+<p class="foot" id="foot">Your notes stay on your own server.</p>
+<script src="login.js"></script>
+</body>
+</html>

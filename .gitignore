@@ -1,0 +1,12 @@
+node_modules
+vault
+data
+.env
+*.log
+editor/node_modules
+docker-compose.override.yml
+editor/.meta-*.json
+*.orig
+*.tar.gz
+*.ps1
+.DS_Store

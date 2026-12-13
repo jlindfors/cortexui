@@ -1,0 +1,27 @@
+{
+  "name": "cortexui-editor",
+  "private": true,
+  "description": "Builds public/vendor/editor.js (CortexUI's rich-text editor) and public/vendor/spell-worker.js + dict/ (spell checker). Also writes ../THIRD_PARTY_NOTICES.md. Only needed when changing them.",
+  "scripts": {
+    "build": "esbuild editor.js --bundle --format=iife --global-name=CortexEditor --minify --legal-comments=eof --target=es2020 --metafile=.meta-editor.json --outfile=../public/vendor/editor.js && npm run build:spell && node ../tools/third-party-notices.js",
+    "build:spell": "esbuild spell-worker.js --bundle --format=iife --minify --legal-comments=eof --target=es2020 --metafile=.meta-spell.json --outfile=../public/vendor/spell-worker.js && node -e \"const f=require('fs'),d='../public/vendor/dict/';f.mkdirSync(d,{recursive:true});for(const[a,b]of[['index.aff','en_US.aff'],['index.dic','en_US.dic'],['license','LICENSE-en_US.txt']])f.copyFileSync('node_modules/dictionary-en/'+a,d+b)\""
+  },
+  "devDependencies": {
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-code-block": "^3.35.2",
+    "@tiptap/extension-code-block-lowlight": "^3.35.2",
+    "@tiptap/extension-highlight": "3.35.2",
+    "@tiptap/extension-image": "3.35.2",
+    "@tiptap/extension-list": "3.35.2",
+    "@tiptap/extension-table": "3.35.2",
+    "@tiptap/extensions": "3.35.2",
+    "@tiptap/markdown": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
+    "dictionary-en": "4.0.0",
+    "esbuild": "0.28.2",
+    "highlight.js": "^11.12.0",
+    "lowlight": "^3.3.0",
+    "nspell": "2.1.5"
+  }
+}

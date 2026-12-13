@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CortexUI</title>
+<meta name="claude:search" content="CortexUI is a personal notes app for a vault of linked markdown notes. Write in markdown, link notes with double-bracket wikilinks, see backlinks and unlinked mentions, search, browse tags and explore a graph of connected notes. It looks like a quiet notebook with a deep moss-green sidebar, similar to Obsidian, Logseq or a personal wiki.">
+<meta name="theme-color" content="#0b1324">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CortexUI">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="app.css">
+<script src="theme.js"></script>
+</head>
+<body class="loading">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M17.6 6.4A8 8 0 1 0 17.6 17.6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M12 12 17.6 6.4M12 12 17.6 17.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><circle cx="17.6" cy="6.4" r="1.9" fill="currentColor"/><circle cx="17.6" cy="17.6" r="1.9" fill="currentColor"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.5" fill="currentColor"/><circle cx="18" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="18" r="3" fill="currentColor"/><path d="M6 7l12-1M6 7l9 11M18 6l-3 12" stroke="currentColor" stroke-width="1.4" fill="none"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="2" fill="none"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-place" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.4" stroke="currentColor" stroke-width="1.8" fill="none"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M14 3v4h4" stroke="currentColor" stroke-width="1.8" fill="none"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M8.5 12.5l2.5 2.5 5-6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2.5" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M14.5 5v14" stroke="currentColor" stroke-width="1.8"/><path d="M16.8 9h1M16.8 12h1M16.8 15h1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-track" viewBox="0 0 24 24"><path d="M4 20h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7 16v-4M12 16V7M17 16v-6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M10 7h10M10 12h10M10 17h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3.8 7l1.3 1.3L7.4 5.8" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="5.5" cy="17" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 24 24"><path d="M5.5 12.5l4 4 9-9.5" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-recipe" viewBox="0 0 24 24"><path d="M3.5 11.5h17a8.5 7 0 0 1-17 0z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M8 3.5c-1.2 1.2 1.2 2.3 0 3.8M12 3c-1.2 1.2 1.2 2.3 0 3.8M16 3.5c-1.2 1.2 1.2 2.3 0 3.8" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/></symbol>
+  <symbol id="i-area" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-atom" viewBox="0 0 24 24"><path d="M12 3.5 14 9.5l6 1.9-6 2-2 6.1-2-6.1-6-2 6-1.9z" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round"/></symbol>
+  <symbol id="i-hl" viewBox="0 0 24 24"><path d="M14.5 4.5l5 5-8 8H6.5v-5z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M4 20.5h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".55"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3 5.5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="6.6" stroke="currentColor" stroke-width="1.8" fill="none"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4.5H7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h7" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M11 12h9.5M17 8.5l3.5 3.5-3.5 3.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<aside id="side" aria-label="Notes">
+  <div class="brand"><a id="homeBtn" class="home" href="#open=%40daily" title="Home: Daily notes"><svg class="logo"><use href="#i-logo"/></svg><b>CortexUI</b></a>
+    <button id="wsBtn" class="wsbtn" aria-haspopup="menu" title="Switch workspace"><span id="wsName">…</span><svg><use href="#i-chev"/></svg></button>
+  </div>
+  <div class="acts">
+    <button id="newBtn" title="New note (Alt N)"><svg><use href="#i-plus"/></svg>New</button>
+    <button id="todayBtn" title="Today's daily note"><svg><use href="#i-cal"/></svg>Today</button>
+    <button id="graphBtn" title="Graph of all notes"><svg><use href="#i-graph"/></svg>Graph</button>
+  </div>
+  <label class="search"><svg><use href="#i-find"/></svg><input id="q" type="search" placeholder="Search, or #tag" autocomplete="off" spellcheck="false"></label>
+  <button id="jumpBtn" class="jump">Jump to a note <kbd>Ctrl O</kbd></button>
+  <div id="sideScroll">
+    <section id="journal" aria-label="Journal">
+      <div class="calhead"><h3>Journal</h3><b id="calTitle"></b><button id="calPrev" aria-label="Previous month">‹</button><button id="calNext" aria-label="Next month">›</button></div>
+      <div id="cal"></div>
+    </section>
+    <section id="objs" aria-label="Objects"><h3>Objects</h3><div id="objList"></div></section>
+    <section id="pagesBox" aria-label="Search results" hidden><h3 id="pagesHead">Results <span id="count"></span></h3><nav id="tree"></nav></section>
+  </div>
+  <section id="tagsBox"><h3>Tags</h3><div id="tags"></div></section>
+  <div class="foot">
+    <button id="impBtn">Import .md files</button>
+    <input type="file" id="imp" multiple accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+    <p id="where"><span class="dot"></span><span id="whereText">Connecting…</span></p>
+    <div class="footbtns">
+      <button id="setBtn" type="button" title="Settings: theme color, objects, account"><svg><use href="#i-gear"/></svg>Settings</button>
+      <button id="outBtn" type="button" hidden><svg><use href="#i-out"/></svg>Sign out</button>
+    </div>
+  </div>
+</aside>
+
+<main id="main">
+  <header id="bar">
+    <button id="menuBtn" class="icon" aria-label="Show notes"><svg><use href="#i-menu"/></svg></button>
+    <div class="ttl">
+      <span id="crumb"></span>
+      <input id="title" aria-label="Note title" spellcheck="false" autocomplete="off">
+    </div>
+    <div class="seg" id="modes" role="group" aria-label="View">
+      <button data-m="live" title="Write markdown and see it styled as you go">Live</button><button data-m="edit" title="Plain markdown source">Source</button><button data-m="split" title="Source and preview side by side">Split</button><button data-m="read">Read</button>
+    </div>
+    <button id="linksBtn" class="icon wide" aria-label="Links to this note"><svg><use href="#i-link"/></svg><span id="blc">0</span></button>
+    <button id="panelBtn" class="icon wide" aria-label="Show trackers and links" aria-controls="margin" aria-expanded="false"><svg><use href="#i-panel"/></svg><span id="pbc"></span></button>
+    <button id="moreBtn" class="icon" aria-label="More actions" aria-haspopup="menu"><svg><use href="#i-more"/></svg></button>
+  </header>
+  <div id="banner" hidden></div>
+  <section id="panes" class="n1"></section>
+  <template id="paneTpl">
+    <div class="pane">
+      <div class="tabs" role="tablist"></div>
+      <div class="dayhead" hidden></div>
+      <div class="areabar innote" hidden></div>
+      <div class="pbody">
+        <textarea class="ed" spellcheck="true" aria-label="Note text" placeholder="Start writing. Type [[ to link another note."></textarea>
+        <article class="view md" aria-live="off"></article>
+        <div class="livebox md" aria-label="Note, live preview"></div>
+        <div class="rich" aria-label="Note"></div>
+        <div class="objbox"></div>
+        <div class="pempty"><svg class="big"><use href="#i-logo"/></svg><p>No note open here. Pick one on the left, or right-click a note to open it in a tab or split view.</p><button class="primary pnew">New page</button></div>
+      </div>
+    </div>
+  </template>
+  <section id="graph" hidden>
+    <div class="gbar">
+      <b>Graph</b>
+      <label><input type="checkbox" id="ghosts" checked> Notes not written yet</label>
+      <label><input type="checkbox" id="localG"> Only around the open note</label>
+      <span class="ghint">Drag to move, scroll to zoom, click a dot to open it</span>
+    </div>
+    <div class="fig"><canvas id="gc"></canvas></div>
+  </section>
+  <footer id="stat"></footer>
+</main>
+
+<aside id="margin" aria-label="Connections">
+  <div id="mhead"><b>Details</b><button id="mClose" class="icon" aria-label="Close panel"><svg><use href="#i-x"/></svg></button></div>
+  <section id="propSec" hidden><h3>Properties</h3><div id="props"></div></section>
+  <section id="trkSec" hidden><h3>Trackers <span id="tkc"></span></h3><div id="trk"></div></section>
+  <section id="cxLogSec" hidden><h3>Logs <span id="cxlc"></span></h3><div id="cxLog"></div></section>
+  <section id="hlSec"><h3>Highlights <span id="hlc"></span></h3><div id="hls"></div></section>
+  <section><h3>Linked from <span id="bc"></span></h3><div id="back"></div></section>
+  <section><h3>Mentioned without a link <span id="mc"></span></h3><div id="ment"></div></section>
+  <section><h3>Links out</h3><div id="out"></div></section>
+  <section><h3>Outline</h3><div id="outline"></div></section>
+</aside>
+
+<div id="scrim"></div>
+<div id="ac" role="listbox" hidden></div>
+<div id="menuPop" role="menu" hidden>
+  <button data-a="copy" role="menuitem">Copy markdown</button>
+  <button data-a="download" role="menuitem">Download .md file</button>
+  <button data-a="move" role="menuitem">Move to folder…</button>
+  <button data-a="delete" role="menuitem" class="danger">Delete note</button>
+  <hr>
+  <button data-a="settings" role="menuitem">Settings…</button>
+</div>
+<div id="wsPop" role="menu" hidden></div>
+<datalist id="peopleNames"></datalist>
+<datalist id="placeKinds"><option value="Restaurant"><option value="Health"><option value="Dentist"><option value="Vet"><option value="School"><option value="Auto"><option value="Utility"><option value="Home"><option value="Shopping"><option value="Bank"><option value="Work"><option value="Wellness"><option value="Worship"><option value="Service"><option value="Travel"></datalist>
+<datalist id="relKinds"><option value="Family"><option value="Partner"><option value="Friend"><option value="Close friend"><option value="Work"><option value="Neighbor"><option value="Acquaintance"></datalist>
+<div id="ctx" role="menu" hidden>
+  <button data-c="open" role="menuitem">Open</button>
+  <button data-c="tab" role="menuitem">Open in new tab</button>
+  <button data-c="split" role="menuitem">Open in split view</button>
+  <hr>
+  <button data-c="window" role="menuitem">Open in new browser tab</button>
+</div>
+<div id="acct" class="modal" hidden>
+  <form class="box" id="acctForm" role="dialog" aria-label="Username and password" novalidate>
+    <h2>Username and password</h2>
+    <p class="hint" id="acctHint"></p>
+    <label id="acCurRow">Current password<input type="password" id="acCur" autocomplete="current-password"></label>
+    <label>Username<input id="acUser" autocomplete="username" spellcheck="false" maxlength="64"></label>
+    <label>New password<input type="password" id="acPw" autocomplete="new-password" placeholder="Leave blank to keep your password"></label>
+    <label>Repeat new password<input type="password" id="acPw2" autocomplete="new-password"></label>
+    <p id="acErr" class="err" role="alert" hidden></p>
+    <div class="row"><button type="button" id="acCancel">Cancel</button><button type="submit" class="primary">Save</button></div>
+  </form>
+</div>
+<div id="relog" class="modal" hidden>
+  <form class="box" id="relogForm" role="dialog" aria-labelledby="relogT" novalidate>
+    <h2 id="relogT">Sign in again</h2>
+    <p class="hint">You were signed out. Sign in to keep working; your changes are kept and saved once you're back.</p>
+    <label>Username<input id="rlUser" autocomplete="username" spellcheck="false" maxlength="64"></label>
+    <label>Password<input type="password" id="rlPw" autocomplete="current-password" maxlength="200"></label>
+    <p id="rlErr" class="err" role="alert" hidden></p>
+    <div class="row"><button type="button" id="rlPage">Go to the sign-in page</button><button type="submit" class="primary">Sign in</button></div>
+  </form>
+</div>
+<div id="instm" class="modal" hidden>
+  <div class="box" role="dialog" aria-labelledby="instT">
+    <h2 id="instT">Install CortexUI as an app</h2>
+    <div class="hint insthint" id="instHint"></div>
+    <div class="row"><button type="button" id="instClose">Close</button><button type="button" class="primary" id="instGo" hidden>Install</button></div>
+  </div>
+</div>
+<div id="sw" hidden>
+  <div class="box" role="dialog" aria-label="Jump to a note">
+    <input id="swq" placeholder="Find or create a note. Use Folder/Name for a folder." autocomplete="off" spellcheck="false">
+    <div id="swl" role="listbox"></div>
+    <p class="swhint"><kbd>↑</kbd><kbd>↓</kbd> choose <kbd>Enter</kbd> open <kbd>Esc</kbd> close</p>
+  </div>
+</div>
+<div id="toast" role="status" hidden><span id="toastText"></span><button id="toastAct" hidden></button></div>
+<div id="drop" hidden><div>Drop files to attach them here. Every file is also kept in Files.<br><small>.md files are imported as notes.</small></div></div>
+
+<div id="crop" class="modal" hidden>
+  <div class="box cropbox" role="dialog" aria-label="Position the photo">
+    <h2>Position the photo</h2>
+    <p class="hint">Drag to move it, and zoom to frame the face.</p>
+    <div class="cropview" id="cropView"><img id="cropImg" alt="" draggable="false"></div>
+    <label class="zoom">Zoom<input type="range" id="cropZoom" min="1" max="4" step="0.01" value="1"></label>
+    <div class="row"><button type="button" id="cropCancel">Cancel</button><button type="button" class="primary" id="cropOk">Use photo</button></div>
+  </div>
+</div>
+<div id="trkm" class="modal" hidden>
+  <div class="box trkbox" id="trkBox" role="dialog" aria-label="Set up a tracker"></div>
+</div>
+<div id="cimp" class="modal" hidden>
+  <div class="box impbox" role="dialog" aria-label="Import contacts">
+    <h2>Import contacts</h2>
+    <p class="hint" id="impHint"></p>
+    <div class="impbar"><label class="osearch"><input type="search" id="impQ" placeholder="Filter" aria-label="Filter contacts"></label><button type="button" id="impAll">Tick all shown</button><button type="button" id="impNone">Untick all shown</button></div>
+    <div class="implist" id="impList"></div>
+    <div class="row"><span class="impcount" id="impCount"></span><button type="button" id="impCancel">Cancel</button><button type="button" class="primary" id="impGo">Import</button></div>
+  </div>
+</div>
+<script src="vendor/marked.js"></script>
+<script src="vendor/purify.js"></script>
+<script src="vendor/editor.js"></script>
+<script src="contacts.js"></script>
+<script src="listops.js"></script>
+<script src="objdefs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
