@@ -184,7 +184,7 @@ function cxField(d, p, v, st) {
   const x = v[p.id];
   let inner;
   switch (p.type) {
-    case 'longtext': inner = `<textarea id="${id}" data-p="${p.id}" rows="4" placeholder="Markdown and [[links]] work here">${esc(x || '')}</textarea>`; break;
+    case 'longtext': inner = `<div class="cxlive cxflive" id="${id}" data-fp="${p.id}"></div>`; break;
     case 'number': inner = `<span class="cxnum"><input id="${id}" data-p="${p.id}" type="number" step="any" value="${x ?? ''}">${p.unit ? `<small>${esc(p.unit)}</small>` : ''}</span>`; break;
     case 'checkbox': inner = `<label class="cxcheck"><input id="${id}" data-p="${p.id}" type="checkbox"${x ? ' checked' : ''}> Yes</label>`; break;
     case 'date': inner = `<input id="${id}" data-p="${p.id}" type="date" value="${esc(x || '')}">`; break;
@@ -253,7 +253,7 @@ function cxForm(d, old, { typed = '', fromNote = false, onSaved, focus } = {}) {
   cxSt.init = cxSnap(cxSt); cxGuard.reset();
   cxPaintForm();
   m.hidden = false;
-  const f = focus ? m.querySelector(`[data-row="${focus}"] input, [data-row="${focus}"] textarea, [data-row="${focus}"] button`) : m.querySelector('.cxname:not([readonly]), .cxv input:not([type=checkbox]), .cxv textarea, .cxv button');
+  const f = focus ? m.querySelector(`[data-row="${focus}"] input, [data-row="${focus}"] .ProseMirror, [data-row="${focus}"] button`) : m.querySelector('.cxname:not([readonly]), .cxv input:not([type=checkbox]), .cxv .ProseMirror, .cxv button');
   f?.focus();
 }
 function cxFormProps() {
@@ -273,16 +273,27 @@ function cxPaintForm() {
     ${title}
     <div class="cxfields">${props.map(p => cxField(d, p, v, cxSt)).join('') || '<p class="hint">This object has no properties to fill in yet.</p>'}</div>
     <p class="err" hidden></p>
-    <div class="row">${old ? '<button type="button" class="cxdelete">Delete</button><span class="sp"></span>' : `<span class="hint cxkeys">Enter saves${props.some(p => p.type === 'longtext') ? ' (Ctrl+Enter in big boxes)' : ''}</span>`}
+    <div class="row">${old ? '<button type="button" class="cxdelete">Delete</button><span class="sp"></span>' : `<span class="hint cxkeys">Enter saves${props.some(p => p.type === 'longtext') ? ' (Ctrl+Enter in text)' : ''}</span>`}
       <button type="button" class="cxcancel">Cancel</button>
       ${!old && cxSt.fromNote ? '<button type="button" class="cxgo">Create &amp; open</button>' : ''}
       <button type="button" class="primary cxok">${old ? 'Save' : cxSt.fromNote ? 'Create' : 'Create'}</button></div>
   </div>`;
+  cxFormLive(m);
 }
+// Long text in the form is the same live editor as a note (the form is redrawn often: each redraw makes them anew from cxSt.v).
+function cxFormLive(m) {
+  const st = cxSt; cxFormLiveDrop();
+  st.eds = [...m.querySelectorAll('.cxflive[data-fp]')].map(slot => {
+    const pid = slot.dataset.fp;
+    const box = liveBox({ Q: P, markdown: st.v[pid] || '', placeholder: 'Write here. Type / for blocks, [[ to link.', onChange(md) { if (cxSt !== st) return; if (md.trim()) st.v[pid] = md.replace(/\n+$/, ''); else delete st.v[pid]; slot.closest('.cxrow')?.classList.remove('bad'); cxPreview(); } });
+    slot.append(box.el); return box;
+  });
+}
+function cxFormLiveDrop() { for (const b of cxSt?.eds || []) b.inst.destroy(); if (cxSt) cxSt.eds = []; }
 const cxPreview = () => { const g = $('#cxm .cxgen'); if (g) g.textContent = cxTitle(cxSt.d, cxSt.v) || 'Fill in the fields below'; };
 function cxSnap(st) { return JSON.stringify([st.name || '', st.manual, st.v, st.b || null]); }
 function cxDirty(st) { return cxSnap(st) !== st.init; }
-function cxClose() { const m = $('#cxm'); if (m) m.hidden = true; cxSt = null; }
+function cxClose() { const m = $('#cxm'); if (m) m.hidden = true; cxFormLiveDrop(); cxSt = null; }
 async function cxSubmit(go) {
   const st = cxSt; if (!st || st.busy) return;
   const { d, old, v } = st;
@@ -373,6 +384,8 @@ function cxWireForm(m) {
   });
   m.addEventListener('keydown', e => {
     if (!cxSt) return;
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.closest?.('.rich-doc')) { e.preventDefault(); return cxSubmit(!cxSt.old && cxSt.fromNote); }
+    if (e.defaultPrevented) return; // a live editor's own menu took the key
     if (e.key === 'Escape') { const s = e.target.closest?.('.cxrel')?.querySelector('.cxsug:not([hidden])'); if (s) { s.hidden = true; e.stopPropagation(); return; } return cxGuard.esc(e); }
     const rel = e.target.classList?.contains('cxrq') && e.target.closest('.cxrel');
     if (rel) {
@@ -381,7 +394,7 @@ function cxWireForm(m) {
       if (e.key === 'Enter' && e.target.value.trim() && opts.length && !s.hidden) { e.preventDefault(); return cxPick(rel, opts[rel._sel || 0]); }
       if (e.key === 'Backspace' && !e.target.value && (cxSt.v[rel.dataset.p] || []).length) { const l = [...cxSt.v[rel.dataset.p]]; l.pop(); cxSt.v[rel.dataset.p] = l; cxSt.focus = rel.dataset.p; cxPaintForm(); cxPreview(); $(`#cxm .cxrel[data-p="${rel.dataset.p}"] .cxrq`)?.focus(); return; }
     }
-    if (e.key === 'Enter' && (e.target.tagName === 'INPUT' || ((e.ctrlKey || e.metaKey) && e.target.tagName === 'TEXTAREA'))) { e.preventDefault(); cxSubmit(e.ctrlKey || e.metaKey ? !cxSt.old && cxSt.fromNote : false); }
+    if (e.key === 'Enter' && (e.target.tagName === 'INPUT' || ((e.ctrlKey || e.metaKey) && (e.target.tagName === 'TEXTAREA' || e.target.closest?.('.rich-doc'))))) { e.preventDefault(); cxSubmit(e.ctrlKey || e.metaKey ? !cxSt.old && cxSt.fromNote : false); }
   });
 }
 async function cxDelete(o) {
@@ -490,6 +503,9 @@ const cxDraftOf = (o, key) => cxDraft && cxDraft.id === o.id && cxDraft.key === 
 const CODE_TOOLS = '<div class="codetools"><button type="button" class="codecopy" title="Copy the code" aria-label="Copy the code">Copy</button></div>';
 const withCodeCopy = h => h.replace(/<pre>/g, '<div class="codewrap">' + CODE_TOOLS + '<pre>').replace(/<\/pre>/g, '</pre></div>');
 function cxEdHtml(o, key, val, kind, empty = 'Nothing written yet. Click to write.') {
+  // Text and callout blocks (and long text properties) are the same live editor as a daily note: markdown turns into
+  // formatting as you type, links are clickable, / and [[ work. cxLiveMount() puts the editor in this slot.
+  if (kind === 'md') return `<div class="cxlive" data-ed="${esc(key)}" data-ph="${esc(empty === 'Click to write' ? 'Write here' : 'Start writing. Type / for blocks, [[ to link.')}"></div>`;
   if (cxDraftOf(o, key)) return kind === 'line'
     ? `<input class="cxedbox cxedline" data-ed="${esc(key)}" value="${esc(cxDraft.val)}" maxlength="200" aria-label="Heading">`
     : `<textarea class="cxedbox" data-ed="${esc(key)}" aria-label="Text" spellcheck="true">${esc(cxDraft.val)}</textarea><p class="hint cxedhint">Markdown and [[links]] work. Ctrl+Enter or click away to save, Esc to cancel.</p>`;
@@ -513,6 +529,117 @@ async function cxEdClose(Q, save) {
   const old = !o || !d ? val : key.startsWith('p:') ? String(o.v?.[key.slice(2)] || '') : String(cxBval(o, cxEdBlock(d, key) || {}) || '');
   if (!save || val === old) return paintPane(Q);
   await cxPatch(id, (v, d2, bd) => { if (key.startsWith('p:')) { if (val.trim()) v[key.slice(2)] = val; else delete v[key.slice(2)]; } else bd[key] = val; });
+}
+// ----- live editors in an entry's text blocks (v18.10) -----
+// One editor per text block, kept across redraws (the page is redrawn after every save): a redraw moves the
+// editor into its new slot instead of making a new one, so the cursor, undo history and focus stay.
+// Typing is saved 0.8 s after you stop, and at once when you leave the block or the page.
+const cxSame = (a, b) => String(a || '').trim() === String(b || '').trim();
+function cxKeyVal(o, d, key) {
+  if (key.startsWith('p:')) return String(o.v?.[key.slice(2)] || '');
+  const b = cxEdBlock(d, key); return b ? String(cxBval(o, b) || '') : '';
+}
+async function uploadAll(list) {
+  if (!api.upload) { toast('Files can be added when CortexUI runs on your server.'); return []; }
+  const paths = [];
+  if (list.some(f => f.size > 2 * 1048576)) toast(`Uploading ${list.length === 1 ? list[0].name : list.length + ' files'}…`);
+  for (const f of list) {
+    const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+    const name = f.name && f.name !== 'image.png' ? f.name : `Pasted image ${localDate()} ${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}.${ext}`;
+    try { const p = await api.upload(f, name); if (!files.includes(p)) files.push(p); paths.push(p); }
+    catch (e) { toast(`Could not add ${name}: ${e.message}`); }
+  }
+  return paths;
+}
+// A live editor outside a note (entry text blocks, long text in the entry form). It works like the daily note's:
+// same links, suggestions, / menu, spelling, pasted pictures and right-click menu. opt: { markdown, placeholder, onChange, Q }
+function liveBox(opt) {
+  const el = document.createElement('div'); el.className = 'cxlivebox';
+  const Q = opt.Q, box = { el, inst: null };
+  // The right-click menu works on "the pane's editor": give it this one.
+  const MQ = Q ? Object.create(Q, { rich: { get: () => box.inst } }) : null;
+  const attach = async list => {
+    const paths = await uploadAll([...list]);
+    if (box.inst && !box.inst.editor.isDestroyed) for (const p of paths) box.inst.insertEmbed(nameOf(p));
+  };
+  box.inst = CortexEditor.create(el, {
+    markdown: opt.markdown || '',
+    placeholder: opt.placeholder || 'Start writing. Type / for blocks, [[ to link.',
+    onChange: md => opt.onChange(md),
+    onFocus() { if (Q) focusPane(Q); },
+    resolve(t, embed) {
+      if (embed) return { cls: findFile(t) ? '' : 'new' };
+      const r = getIdx().res(t);
+      return { cls: r ? objCls(r) : 'new', title: r ? labelOf(r, true) : 'Not written yet. Click to create it.', name: wlName(r, t.trim()) };
+    },
+    fileUrl: t => api.fileUrl(findFile(t) || t),
+    fileInfo: t => fileMeta(t),
+    fileCard: (t, alt) => fileCard(t, alt),
+    onCrop: t => cropFile(t),
+    onOpen: (t, h, newTab) => openLink(t, h, newTab ? { newTab: true } : {}),
+    onTag(tag) { $('#q').value = '#' + tag; renderSide(); document.body.classList.add('s-open'); },
+    onSuggest(st) {
+      if (!st) { if (acRich?.box === box) hideAc(); return; }
+      if (!fillAc(st.query)) { hideAc(); return; }
+      acRich = { Q: Q || P, box, choose: st.choose }; placeAc({ x: st.x, y: st.y });
+    },
+    suggestKey: e => acKey(e),
+    slashItems: () => QUICK_TYPES.map(T => ({ k: 'new create add ' + T.keys, t: 'New ' + T.label, d: 'Name it now, add details later', start() { acMake = T.type; } })),
+    onFiles(list) { attach(list); return true; },
+    pickFiles() { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.onchange = () => i.files.length && attach(i.files); i.click(); },
+    onContextMenu: MQ ? info => onTextMenu(MQ, info) : undefined,
+    spell: SP
+  });
+  // Clicks inside the editor are the editor's: the page's own click handlers (open a link, edit a field…) stay out.
+  el.addEventListener('click', e => e.stopPropagation());
+  return box;
+}
+// Move every editor out of the page before it is redrawn; returns which one had the cursor.
+function cxLiveDetach(Q) {
+  const L = Q.cxLive; if (!L) return null;
+  let had = null;
+  for (const [key, E] of L.eds) { if (E.box.el.contains(document.activeElement)) had = key; }
+  Q.cxLiveBusy = true;
+  try { for (const E of L.eds.values()) E.box.el.remove(); } finally { Q.cxLiveBusy = false; }
+  return had;
+}
+function cxLiveMount(Q, o, d, had) {
+  if (Q.cxLive && Q.cxLive.id !== o.id) cxLiveDrop(Q);
+  const L = Q.cxLive ||= { id: o.id, eds: new Map() }, seen = new Set();
+  for (const slot of Q.obj.querySelectorAll('.cxlive[data-ed]')) {
+    const key = slot.dataset.ed, val = cxKeyVal(o, d, key); seen.add(key);
+    let E = L.eds.get(key);
+    if (!E) {
+      E = { id: o.id, key, base: val, md: val, timer: 0, chain: Promise.resolve(), busy: 0 };
+      E.box = liveBox({ Q, markdown: val, placeholder: slot.dataset.ph, onChange: md => { E.md = md; clearTimeout(E.timer); E.timer = setTimeout(() => cxLiveSave(E), 800); } });
+      E.box.el.addEventListener('focusout', e => { if (!Q.cxLiveBusy && !(e.relatedTarget && E.box.el.contains(e.relatedTarget))) cxLiveSave(E); });
+      L.eds.set(key, E);
+    } else if (!cxSame(val, E.base) && !E.timer && !E.busy) {
+      // Changed somewhere else (a task ticked on the Tasks page, another window): show it.
+      E.base = val; if (!cxSame(val, E.box.inst.getMarkdown())) { E.box.inst.setMarkdown(val); E.md = val; }
+    } else E.box.inst.refreshLinks();
+    slot.append(E.box.el);
+  }
+  for (const [key, E] of L.eds) if (!seen.has(key)) { cxLiveSave(E); E.box.inst.destroy(); L.eds.delete(key); }
+  if (had && L.eds.has(had)) L.eds.get(had).box.inst.editor.view.focus();
+}
+function cxLiveSave(E) {
+  clearTimeout(E.timer); E.timer = 0;
+  E.chain = E.chain.then(async () => {
+    const md = E.md; if (cxSame(md, E.base)) return;
+    E.busy++; E.base = md;
+    try {
+      const key = E.key;
+      const ok = await cxPatch(E.id, (v, d2, bd) => { if (key.startsWith('p:')) { if (md.trim()) v[key.slice(2)] = md.replace(/\n+$/, ''); else delete v[key.slice(2)]; } else bd[key] = md.replace(/\n+$/, ''); });
+      if (!ok) E.base = null; // not saved: try again with the next change
+    } finally { E.busy--; }
+  });
+  return E.chain;
+}
+// Leaving the entry (another page in this pane, or the pane closing): save what is pending and let the editors go.
+function cxLiveDrop(Q) {
+  const L = Q.cxLive; if (!L) return; Q.cxLive = null;
+  for (const E of L.eds.values()) { cxLiveSave(E).finally(() => E.box.inst.destroy()); E.box.el.remove(); }
 }
 // An entry's table under the template's column names (columns are matched by name if the template changed).
 function cxTableData(o, b) {
@@ -541,7 +668,8 @@ function cxBlockHtml(b, o, d, side) {
       if (!l.length) return '';
       return sec(`<div class="cxkvs">${l.map(x => { const h = cxShow(x, v[x.id]); return `<div class="cxkv" data-edit="${x.id}"><small>${esc(x.name)}</small><div>${h || '<span class="cxnone">—</span>'}</div></div>`; }).join('')}</div>`, 'cxprops');
     }
-    case 'text': return sec(cxEdHtml(o, 'p:' + p.id, v[p.id] || '', 'md'));
+    // Long text sits in the page like a note's text, not in a card.
+    case 'text': return side ? sec(cxEdHtml(o, 'p:' + p.id, v[p.id] || '', 'md')) : `<section class="cxb cxflow cxb-text" data-b="${esc(b.id)}"><h3 class="cxflowt">${t}</h3>${cxEdHtml(o, 'p:' + p.id, v[p.id] || '', 'md')}</section>`;
     case 'heading': { const key = b.id, x = cxBval(o, b), H = b.level === 3 ? 'h3' : 'h2'; return `<section class="cxb cxflow cxb-heading" data-b="${esc(b.id)}">${cxDraftOf(o, key) ? cxEdHtml(o, key, x, 'line') : `<${H} class="cxhd cxed" data-ed="${esc(key)}" title="Click to change">${x ? esc(x) : '<span class="cxnone">Heading</span>'}</${H}>`}</section>`; }
     case 'note': return `<section class="cxb cxflow cxb-note" data-b="${esc(b.id)}">${b.title ? `<h3>${t}</h3>` : ''}${cxEdHtml(o, b.id, cxBval(o, b), 'md')}</section>`;
     case 'callout': return `<section class="cxb cxcallout tone-${esc(b.tone || 'info')}" data-b="${esc(b.id)}"><span class="cxcalli" aria-hidden="true">${{ info: 'ℹ', tip: '✦', warning: '⚠', danger: '⛔' }[b.tone] || 'ℹ'}</span><div>${b.title ? `<b class="cxcallt">${t}</b>` : ''}${cxEdHtml(o, b.id, cxBval(o, b), 'md', 'Click to write')}</div></section>`;
@@ -602,7 +730,9 @@ function renderCustom(Q) {
   const keep = keepTyping(Q), ae = document.activeElement, td = Q.obj.contains(ae) && ae.closest?.('.cxtab td[data-c]');
   // Typing in a table cell is saved when you leave the table: a redraw meanwhile keeps what you typed.
   const kt = td && { tb: td.closest('.cxtab').dataset.tb, rows: cxTableRead(td.closest('.cxtab')), r: td.parentElement.dataset.r, c: td.dataset.c };
+  const had = cxLiveDetach(Q);
   Q.obj.innerHTML = cxPageHtml(o, d);
+  cxLiveMount(Q, o, d, had);
   if (kt) {
     const tb = Q.obj.querySelector(`.cxtab[data-tb="${kt.tb}"]`), trs = tb ? tb.querySelectorAll('tbody tr') : [];
     if (trs.length >= kt.rows.length) kt.rows.forEach((r, i) => r.forEach((x, j) => { const c = trs[i].querySelector(`td[data-c="${j}"]`); if (c && c.innerText !== x) c.textContent = x; }));
@@ -2037,6 +2167,7 @@ function paintPane(Q, keep) {
   Q.el.querySelector('.pbody').className = 'pbody ' + (o ? 'obj' : mode);
   Q.el.classList.toggle('blank', !n && !o);
   if (!isDaily(Q.active)) Q.act?.remove();
+  if (Q.cxLive && customId(Q.active) !== Q.cxLive.id) cxLiveDrop(Q);
   renderDayhead(Q); renderAreaBar(Q);
   if (o) { Q.shown = null; Q.lv = null; renderObject(Q); return; }
   if (!n) { Q.shown = null; Q.lv = null; return; }
@@ -2091,7 +2222,7 @@ function closeTab(Q, p) {
 }
 function closePane(Q) {
   if (panes.length < 2) return;
-  const i = panes.indexOf(Q); panes.splice(i, 1); Q.rich?.destroy(); Q.rich = null; Q.el.remove();
+  const i = panes.indexOf(Q); panes.splice(i, 1); Q.rich?.destroy(); Q.rich = null; cxLiveDrop(Q); Q.el.remove();
   if (P === Q) P = null;
   layoutPanes();
   focusPane(P || panes[Math.min(i, panes.length - 1)], true);
@@ -2656,14 +2787,7 @@ async function addFiles(list, Q = P) {
   const mds = list.filter(f => /\.(md|markdown)$/i.test(f.name || ''));
   if (mds.length) importFiles(mds); // dropped .md files become notes, as before
   list = list.filter(f => !mds.includes(f)); if (!list.length) return;
-  const paths = [];
-  if (list.some(f => f.size > 2 * 1048576)) toast(`Uploading ${list.length === 1 ? list[0].name : list.length + ' files'}…`);
-  for (const f of list) {
-    const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
-    const name = f.name && f.name !== 'image.png' ? f.name : `Pasted image ${localDate()} ${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}.${ext}`;
-    try { const p = await api.upload(f, name); if (!files.includes(p)) files.push(p); paths.push(p); }
-    catch (e) { toast(`Could not add ${name}: ${e.message}`); }
-  }
+  const paths = await uploadAll(list);
   if (!paths.length) return;
   const at = Q?.active;
   if (at && !isObj(at) && notes.has(at)) {
@@ -5904,7 +6028,7 @@ function openTask(t, opts = {}) {
   open(t.path, opts);
   const Q = P;
   setTimeout(() => {
-    if (t.cx) { const el = Q.obj.querySelector(`.cxed[data-ed="${CSS.escape(t.cx.key)}"] input[type=checkbox][data-i="${t.ord}"]`); el?.closest('li')?.scrollIntoView({ block: 'center' }); return; }
+    if (t.cx) { const box = Q.obj.querySelector(`.cxlive[data-ed="${CSS.escape(t.cx.key)}"]`), el = box?.querySelectorAll('ul[data-type=taskList] > li')[t.ord]; (el || box)?.scrollIntoView({ block: 'center' }); return; }
     if (Q.rich && mode === 'live') Q.rich.jumpToTask(t.ord);
     else { const el = (mode === 'read' || mode === 'split' ? Q.view : null)?.querySelectorAll('input[type=checkbox]')[t.ord]; el?.closest('li')?.scrollIntoView({ block: 'center' }); }
   }, 60);
