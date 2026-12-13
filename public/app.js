@@ -652,6 +652,27 @@ function liveBox(opt) {
     spell: SP
   });
   watchPaste(el, () => box.inst);
+  // The editor keeps a spare empty line at the end (after a list, heading or picture) for the cursor. It is hidden
+  // unless the cursor is on it, so clicking into a block never makes it grow.
+  const ed = box.inst.editor, tail = () => {
+    const { doc, selection } = ed.state, last = doc.lastChild;
+    const on = !!last && doc.childCount > 1 && last.type.name === 'paragraph' && !last.content.size && selection.$from.pos >= doc.content.size - last.nodeSize;
+    ed.view.dom.classList.toggle('cxtail', on);
+  };
+  ed.on('selectionUpdate', tail); ed.on('update', tail); tail();
+  // ↓ on the last line and a click below the text still reach the spare line, as in a note.
+  const tailPos = () => { const { doc } = ed.state, last = doc.lastChild; return last && doc.childCount > 1 && last.type.name === 'paragraph' && !last.content.size ? doc.content.size - last.nodeSize : -1; };
+  ed.view.dom.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowDown' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+    const tp = tailPos(), $f = ed.state.selection.$from; if (tp < 0 || $f.pos >= tp) return;
+    let lastStart = -1; ed.state.doc.nodesBetween(0, tp, (n, pos) => { if (n.isTextblock) lastStart = pos + 1; });
+    if ($f.start() === lastStart && ed.view.endOfTextblock('down')) { e.preventDefault(); ed.commands.setTextSelection(tp + 1); }
+  }, true);
+  el.addEventListener('mousedown', e => {
+    if (e.target !== el && e.target !== ed.view.dom) return;
+    const tp = tailPos(), r = ed.view.dom.getBoundingClientRect(); if (tp < 0 || e.clientY < r.bottom - 4) return;
+    e.preventDefault(); ed.commands.focus(); ed.commands.setTextSelection(tp + 1);
+  });
   // Clicks inside the editor are the editor's: the page's own click handlers (open a link, edit a field…) stay out.
   el.addEventListener('click', e => e.stopPropagation());
   return box;
