@@ -895,6 +895,23 @@ async function api(req, res, url) {
     broadcast(W, fileEv(W));
     return send(res, 200, { path: rel });
   }
+  if (route === 'POST /api/image-from-url') {
+    // A picture in text pasted from a web page: CortexUI keeps its own copy, like a pasted picture file.
+    // Public web addresses only (the same rules as link previews); the browser cannot fetch other sites itself.
+    const { url: src } = await readJson(req);
+    const href = linkUrl(src); if (!href) return send(res, 400, 'That is not a web link');
+    let r; try { r = await fetchPublic(href, { max: MAX_UPLOAD + 1, accept: 'image/avif,image/webp,image/png,image/svg+xml,image/*;q=0.8', deadline: Date.now() + 20000 }); }
+    catch (e) { return send(res, 502, /private/.test(e.message) ? 'That address is on a private network' : 'Could not download the picture'); }
+    if (!r.data.length || r.data.length > MAX_UPLOAD) return send(res, 413, 'Too large');
+    const ext = sniffImg(r.data) || IMG_EXT[r.type]; if (!ext) return send(res, 415, 'That link is not a picture');
+    const base = decodeURIComponent(new URL(r.url).pathname.split('/').pop() || '').replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[\\/:*?"<>|#^\[\]]/g, '-').trim().slice(0, 80);
+    const stem = base && !/^(image|img|file|download)$/i.test(base) ? base : `Pasted image ${new Date().toISOString().slice(0, 10)} ${crypto.randomBytes(3).toString('hex')}`;
+    const rel = cleanRel(uniqueFile(W, `${ATT_DIR}/${stem}${ext}`)); if (!rel) return send(res, 400, 'Bad name');
+    const t = Date.now();
+    W.Q.putFile.run(rel, mimeOf(rel), r.data.length, r.data, t);
+    broadcast(W, fileEv(W));
+    return send(res, 200, { path: rel, mime: mimeOf(rel), size: r.data.length, created: t });
+  }
   if (route === 'POST /api/link-preview') {
     const { url: href } = await readJson(req);
     return send(res, 200, await linkPreview(W, href));

@@ -551,6 +551,43 @@ async function uploadAll(list) {
   }
   return paths;
 }
+// Text copied from a web page or another app brings its pictures along as links to that site. CortexUI keeps its
+// own copy of each (the server downloads public ones; data: pictures are decoded here) and swaps it for an
+// attached picture, so it gets the picture toolbar and stays when the site goes away.
+// A picture behind another site's sign-in cannot be downloaded: it keeps showing from that site, and a note says so.
+const dataFile = u => { const m = /^data:(image\/[\w.+-]+);base64,(.*)$/s.exec(u); if (!m) return null; const b = atob(m[2]), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new File([a], 'image.' + (m[1].split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg'), { type: m[1] }); };
+async function keepPictures(srcs) {
+  const out = new Map(); let failed = 0;
+  for (const src of srcs) {
+    try {
+      if (/^data:/i.test(src)) { const f = dataFile(src); const [p] = f ? await uploadAll([f]) : []; if (p) out.set(src, p); else failed++; }
+      else if (api.imageFromUrl) out.set(src, await api.imageFromUrl(src));
+      else failed++;
+    } catch { failed++; }
+  }
+  if (failed) toast(`${failed === 1 ? 'A picture' : failed + ' pictures'} could not be copied in (the site ${failed === 1 ? 'it comes' : 'they come'} from needs a sign-in or refused). ${failed === 1 ? 'It shows' : 'They show'} from that site for now; to keep a copy, copy the picture itself and paste it.`);
+  return out;
+}
+// Each pasted picture that is still a web link becomes an attached picture in place.
+async function adoptImages(inst, datas = []) {
+  if (!inst || !api.upload) return;
+  const ed = inst.editor, web = s => /^https?:/i.test(s || '');
+  const srcs = []; ed.state.doc.descendants(n => { if (n.type.name === 'image' && web(n.attrs.src) && !srcs.includes(n.attrs.src)) srcs.push(n.attrs.src); });
+  if (!srcs.length && !datas.length) return;
+  const kept = await keepPictures([...srcs, ...datas]); if (ed.isDestroyed) return;
+  const wl = ed.schema.nodes.wikiLink, tr = ed.state.tr, hits = [];
+  ed.state.doc.descendants((n, pos) => { if (n.type.name === 'image' && kept.has(n.attrs.src)) hits.push([pos, n.nodeSize, kept.get(n.attrs.src)]); });
+  for (const [pos, size, p] of hits.reverse()) tr.replaceWith(pos, pos + size, wl.create({ target: nameOf(p), heading: '', alias: null, embed: true }));
+  if (hits.length) ed.view.dispatch(tr);
+  // data: pictures are dropped by the editor when pasted, so they go in at the cursor.
+  for (const d of datas) if (kept.has(d)) inst.insertEmbed(nameOf(kept.get(d)));
+}
+const watchPaste = (el, get) => el.addEventListener('paste', e => {
+  const html = e.clipboardData?.getData('text/html') || ''; if (!/<img/i.test(html) || e.clipboardData.files?.length) return;
+  const datas = [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('img[src^="data:image/"]')].map(i => i.getAttribute('src'));
+  setTimeout(() => adoptImages(get(), datas), 0);
+});
+
 // A live editor outside a note (entry text blocks, long text in the entry form). It works like the daily note's:
 // same links, suggestions, / menu, spelling, pasted pictures and right-click menu. opt: { markdown, placeholder, onChange, Q }
 function liveBox(opt) {
@@ -590,6 +627,7 @@ function liveBox(opt) {
     onContextMenu: MQ ? info => onTextMenu(MQ, info) : undefined,
     spell: SP
   });
+  watchPaste(el, () => box.inst);
   // Clicks inside the editor are the editor's: the page's own click handlers (open a link, edit a field…) stay out.
   el.addEventListener('click', e => e.stopPropagation());
   return box;
@@ -1471,6 +1509,7 @@ const serverApi = {
   async setFav(b) { const r = await fetch(U('api/fav'), { method: 'POST', headers: J, body: JSON.stringify(b) }); if (!r.ok) throw await fail(r); return r.json(); },
   async setAreas(b) { const r = await fetch(U('api/areas'), { method: 'POST', headers: J, body: JSON.stringify(b) }); if (!r.ok) throw await fail(r); return r.json(); },
   async recipeImport(url) { const r = await fetch(U('api/recipe-import'), { method: 'POST', headers: J, body: JSON.stringify({ url }) }); if (!r.ok) throw await fail(r); return r.json(); },
+  async imageFromUrl(url) { const r = await fetch(U('api/image-from-url'), { method: 'POST', headers: J, body: JSON.stringify({ url }) }); if (!r.ok) throw await fail(r); const x = await r.json(); if (!files.includes(x.path)) files.push(x.path); return x.path; },
   async linkPreview(url) { const r = await fetch(U('api/link-preview'), { method: 'POST', headers: J, body: JSON.stringify({ url }) }); if (!r.ok) throw await fail(r); return r.json(); },
   fileUrl: p => U('files/' + p.split('/').map(enc).join('/')),
   watch(cb) {
@@ -2635,6 +2674,7 @@ function renderRich(Q) {
       onContextMenu: info => onTextMenu(Q, info),
       spell: SP
     });
+    watchPaste(Q.richEl, () => Q.rich);
     if (Q.act) dayActPlace(Q);
     return;
   }
