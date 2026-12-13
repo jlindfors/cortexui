@@ -1,6 +1,6 @@
 {
   "name": "cortexui",
-  "version": "0.18.12",
+  "version": "0.18.13",
   "description": "A self-hosted journal with daily notes, people and linked pages, kept in SQLite",
   "main": "server.js",
   "scripts": { "start": "node server.js" },
