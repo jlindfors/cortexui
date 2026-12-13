@@ -1657,9 +1657,9 @@ section.blhid{opacity:.45;outline:1px dashed var(--line);outline-offset:4px}
 .cxlive{cursor:text}
 .cxlive .rich-doc{min-height:1.7em;outline:0;border:0;background:none;padding:0}
 .cxlive .rich-doc>:first-child{margin-top:0}.cxlive .rich-doc>:last-child{margin-bottom:0}
-/* The editor keeps an empty line after a list or heading for the cursor; it only shows while you are writing in the block. */
-.cxlive .rich-doc:not(.ProseMirror-focused)>p:last-child:not(:first-child):has(>br.ProseMirror-trailingBreak:only-child){display:none}
-.cxlive .rich-doc:not(.ProseMirror-focused)>:nth-last-child(2):has(+p:last-child>br.ProseMirror-trailingBreak:only-child){margin-bottom:0}
+/* The editor keeps an empty line after a list or heading for the cursor; it only shows when the cursor is on it. */
+.cxlive .rich-doc:not(.cxtail)>p:last-child:not(:first-child):has(>br.ProseMirror-trailingBreak:only-child){display:none}
+.cxlive .rich-doc:not(.cxtail)>:nth-last-child(2):has(+p:last-child>br.ProseMirror-trailingBreak:only-child){margin-bottom:0}
 .cxlive .rich-doc>ul:last-child,.cxlive .rich-doc>ol:last-child{margin-bottom:0}
 .cxcallout .cxlive .rich-doc{font-size:15.5px}
 .cxflive{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--soft);max-height:50vh;overflow:auto}
