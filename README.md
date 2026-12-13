@@ -31,7 +31,9 @@ CortexUI is a self-hosted journal and notebook. Its heart is the daily note: eve
 
 ## Install
 
-You need Docker with Compose. Make a folder, and in it a file called `docker-compose.yml`:
+You need Docker with Compose. Make a folder with two files in it.
+
+`docker-compose.yml`:
 
 ```yaml
 services:
@@ -39,11 +41,9 @@ services:
     image: ghcr.io/jlindfors/cortexui:latest
     container_name: cortexui
     restart: unless-stopped
+    env_file: .env
     ports:
       - "8080:8080"
-    environment:
-      CORTEXUI_USER: cortexui
-      CORTEXUI_PASSWORD: change-me   # pick your own
     volumes:
       - cortexui-data:/data
 
@@ -51,7 +51,14 @@ volumes:
   cortexui-data:
 ```
 
-Then start it:
+`.env`, with your own username and password:
+
+```sh
+CORTEXUI_USER=cortexui
+CORTEXUI_PASSWORD=pick-a-long-password
+```
+
+Keep `.env` private (on Linux: `chmod 600 .env`) and out of any git repository. Then start it:
 
 ```sh
 docker compose up -d
@@ -61,7 +68,7 @@ Open `http://<your server>:8080` and sign in. You can change the username and pa
 
 To update: `docker compose pull && docker compose up -d`.
 
-The `docker-compose.yml` in this repository has the other options (workspace name, link previews, importing a vault) and can also build the image from source with `docker compose up -d --build`.
+The `docker-compose.yml` and `.env.example` in this repository have the other options (workspace name, link previews, importing a vault) and can also build the image from source with `docker compose up -d --build`.
 
 ### Bringing in an existing vault
 
