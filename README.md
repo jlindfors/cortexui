@@ -31,7 +31,9 @@ CortexUI is a self-hosted journal and notebook. Its heart is the daily note: eve
 
 ## Install
 
-You need Docker with Compose. Make a folder, and in it a file called `docker-compose.yml`:
+You need Docker with Compose. Make a folder with two files in it.
+
+`docker-compose.yml`:
 
 ```yaml
 services:
@@ -39,11 +41,9 @@ services:
     image: ghcr.io/jlindfors/cortexui:latest
     container_name: cortexui
     restart: unless-stopped
+    env_file: .env
     ports:
       - "8080:8080"
-    environment:
-      CORTEXUI_USER: cortexui
-      CORTEXUI_PASSWORD: change-me   # pick your own
     volumes:
       - cortexui-data:/data
 
@@ -51,7 +51,14 @@ volumes:
   cortexui-data:
 ```
 
-Then start it:
+`.env`, with your own username and password:
+
+```sh
+CORTEXUI_USER=admin
+CORTEXUI_PASSWORD=pick-a-long-password
+```
+
+Keep `.env` private (on Linux: `chmod 600 .env`) and out of any git repository. Then start it:
 
 ```sh
 docker compose up -d
@@ -61,7 +68,7 @@ Open `http://<your server>:8080` and sign in. You can change the username and pa
 
 To update: `docker compose pull && docker compose up -d`.
 
-The `docker-compose.yml` in this repository has the other options (workspace name, link previews, importing a vault) and can also build the image from source with `docker compose up -d --build`.
+The `docker-compose.yml` and `.env.example` in this repository have the other options (workspace name, link previews, importing a vault) and can also build the image from source with `docker compose up -d --build`.
 
 ### Bringing in an existing vault
 
@@ -129,7 +136,7 @@ When the server can't be reached, the app shows a short "can't reach the server"
 | `HOST` | `0.0.0.0` | Address to listen on |
 | `DATA_DIR` | `./data` (`/data` in Docker) | Where the databases live |
 | `IMPORT_DIR` | none | A folder of `.md` notes to import once, on first start |
-| `CORTEXUI_USER` | `cortexui` | Username for the first sign-in |
+| `CORTEXUI_USER` | `admin` | Username for the first sign-in |
 | `CORTEXUI_PASSWORD` | none | Password for the first sign-in. Empty turns sign-in off |
 | `CORTEXUI_WORKSPACE` | `Personal` | Name of the first workspace |
 | `CORTEXUI_SEED` | `true` | Add a welcome note on first start |
@@ -235,6 +242,7 @@ CortexUI ships some third-party code, data and fonts, each under its own license
 CortexUI used to be called Grove. An existing install keeps working:
 
 - The old `GROVE_*` settings are still read when the matching `CORTEXUI_*` one is not set.
+- The default username is now `admin`. If you never set your own (no `CORTEXUI_USER`, never changed in **Settings → Account**), signing in as `grove` or `cortexui` still works. A username you set yourself is kept as it is.
 - A data folder that has `grove.db` keeps using it; new installs get `cortexui.db`.
 - Settings kept in the browser are carried over the first time CortexUI opens.
 - The compose file now names its volume `cortexui-data`. To keep using the old `<project>_grove-data` volume, add a `docker-compose.override.yml` next to it:

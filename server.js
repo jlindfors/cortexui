@@ -20,8 +20,10 @@ const DATA = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const IMPORT = process.env.IMPORT_DIR ? path.resolve(process.env.IMPORT_DIR) : null; // an old folder of .md files to bring in once
 // Settings come from CORTEXUI_* variables. The GROVE_* names from before the rename still work.
 const env = n => process.env['CORTEXUI_' + n] ?? process.env['GROVE_' + n];
-// The default username was grove before the rename; data folders from then keep it.
-const USER = env('USER') || (fs.existsSync(path.join(DATA, 'grove.db')) ? 'grove' : 'cortexui');
+// The default username is admin. It used to be grove, then cortexui: while the username is still the default
+// (no CORTEXUI_USER of its own, nothing changed in the app), those old names keep working at sign-in.
+const USER = env('USER') || 'admin';
+const OLD_DEFAULT_USERS = USER === 'admin' ? ['grove', 'cortexui'] : [];
 const PASSWORD = env('PASSWORD') || '';
 const SEED = env('SEED') !== 'false';
 const PUB = path.join(__dirname, 'public');
@@ -325,6 +327,7 @@ function checkCreds(u, pw) {
     const want = Buffer.from(creds.hash, 'hex'), got = scrypt(pw, creds.salt);
     return want.length === got.length && crypto.timingSafeEqual(got, want) && u === creds.user;
   }
+  if (OLD_DEFAULT_USERS.includes(u)) u = USER;
   const a = crypto.createHash('sha256').update(u + ':' + pw).digest();
   const b = crypto.createHash('sha256').update(USER + ':' + PASSWORD).digest();
   return crypto.timingSafeEqual(a, b);
@@ -346,7 +349,7 @@ function sessionOf(req) {
   const tok = cookies(req)[SID]; if (!tok || tok.length > 100) return null;
   const s = RQ.getSession.get(sha(tok)), t = Date.now();
   if (!s || s.expires < t) return null;
-  if (s.user !== currentUser()) return null; // the username changed since: sign in again
+  if (s.user !== currentUser() && !(OLD_DEFAULT_USERS.includes(s.user) && !creds)) return null; // the username changed since: sign in again
   if (t - s.seen > 10 * 60 * 1000) RQ.touchSession.run(t, t + (s.keep ? KEEP_FOR : SHORT_FOR), s.hash);
   return s;
 }
