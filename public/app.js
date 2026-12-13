@@ -674,7 +674,14 @@ function cxLiveMount(Q, o, d, had) {
     if (!E) {
       E = { id: o.id, key, base: val, md: val, timer: 0, chain: Promise.resolve(), busy: 0 };
       E.box = liveBox({ Q, markdown: val, placeholder: slot.dataset.ph, onChange: md => { E.md = md; clearTimeout(E.timer); E.timer = setTimeout(() => cxLiveSave(E), 800); } });
-      E.box.el.addEventListener('focusout', e => { if (!Q.cxLiveBusy && !(e.relatedTarget && E.box.el.contains(e.relatedTarget))) cxLiveSave(E); });
+      E.box.el.addEventListener('focusout', e => {
+        if (Q.cxLiveBusy || (e.relatedTarget && E.box.el.contains(e.relatedTarget))) return;
+        // Leaving the block: drop the empty task or line you were about to type, so no blank rows stay behind.
+        const t = cxTidy(E.md), doc = E.box.inst.editor.state.doc;
+        let blank = 0; for (let i = doc.childCount - 1; i >= 0 && doc.child(i).type.name === 'paragraph' && !doc.child(i).content.size; i--) blank++;
+        if (t.replace(/\n+$/, '') !== String(E.md || '').replace(/\n+$/, '') || blank > 1) { E.box.inst.setMarkdown(t); E.md = t; }
+        cxLiveSave(E);
+      });
       L.eds.set(key, E);
     } else if (!cxSame(val, E.base) && !E.timer && !E.busy) {
       // Changed somewhere else (a task ticked on the Tasks page, another window): show it.
@@ -685,6 +692,15 @@ function cxLiveMount(Q, o, d, had) {
   for (const [key, E] of L.eds) if (!seen.has(key)) { cxLiveSave(E); E.box.inst.destroy(); L.eds.delete(key); }
   if (had && L.eds.has(had)) L.eds.get(had).box.inst.editor.view.focus();
 }
+// Left over from typing, not content: list items and task rows with nothing in them, empty headings, empty lines
+// at the end of a quote, empty code blocks and trailing blank lines.
+const SP_ = '(?:[ \\t]|&nbsp;|\\u00a0)*';
+const cxTidy = md => String(md || '')
+  .replace(new RegExp(`^[ \\t]*(?:[-*+]|\\d+[.)])(?:[ \\t]+\\[[ xX/-]?\\])?${SP_}$\\n?`, 'gm'), '')
+  .replace(new RegExp(`^#{1,6}${SP_}$\\n?`, 'gm'), '')
+  .replace(/(?:\n>[ \t]*)+(?=\n(?!>)|$)/g, '')
+  .replace(/^(`{3,})[\w-]*\n(?:[ \t]*\n)*\1[ \t]*$\n?/gm, '')
+  .replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '') + '\n';
 function cxLiveSave(E) {
   clearTimeout(E.timer); E.timer = 0;
   E.chain = E.chain.then(async () => {
