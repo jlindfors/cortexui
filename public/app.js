@@ -551,6 +551,67 @@ async function uploadAll(list) {
   }
   return paths;
 }
+// Text copied from a web page or another app brings its pictures along as links to that site. CortexUI keeps its
+// own copy of each (the server downloads public ones; data: pictures are decoded here) and swaps it for an
+// attached picture, so it gets the picture toolbar and stays when the site goes away.
+// A picture behind another site's sign-in cannot be downloaded: it keeps showing from that site, and a note says so.
+const dataFile = u => { const m = /^data:(image\/[\w.+-]+);base64,(.*)$/s.exec(u); if (!m) return null; const b = atob(m[2]), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new File([a], 'image.' + (m[1].split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg'), { type: m[1] }); };
+async function keepPictures(srcs) {
+  const out = new Map(); let failed = 0;
+  for (const src of srcs) {
+    try {
+      if (/^data:/i.test(src)) { const f = dataFile(src); const [p] = f ? await uploadAll([f]) : []; if (p) out.set(src, p); else failed++; }
+      else if (api.imageFromUrl) out.set(src, await api.imageFromUrl(src));
+      else failed++;
+    } catch { failed++; }
+  }
+  if (failed) toast(`${failed === 1 ? 'A picture' : failed + ' pictures'} could not be copied in (the site ${failed === 1 ? 'it comes' : 'they come'} from needs a sign-in or refused). ${failed === 1 ? 'It shows' : 'They show'} from that site for now; to keep a copy, copy the picture itself and paste it.`);
+  return out;
+}
+// Each pasted picture that is still a web link becomes an attached picture in place.
+// pre: pictures already uploaded for this paste (src -> path), from the files that came with it.
+async function adoptImages(inst, datas = [], pre = new Map()) {
+  if (!inst || !api.upload) return;
+  const ed = inst.editor, web = s => /^https?:/i.test(s || '');
+  const srcs = []; ed.state.doc.descendants(n => { if (n.type.name === 'image' && web(n.attrs.src) && !pre.has(n.attrs.src) && !srcs.includes(n.attrs.src)) srcs.push(n.attrs.src); });
+  if (!srcs.length && !datas.length && !pre.size) return;
+  const kept = await keepPictures([...srcs, ...datas.filter(d => !pre.has(d))]); if (ed.isDestroyed) return;
+  for (const [k, p] of pre) kept.set(k, p);
+  const wl = ed.schema.nodes.wikiLink, tr = ed.state.tr, hits = [];
+  ed.state.doc.descendants((n, pos) => { if (n.type.name === 'image' && kept.has(n.attrs.src)) hits.push([pos, n.nodeSize, kept.get(n.attrs.src)]); });
+  for (const [pos, size, p] of hits.reverse()) tr.replaceWith(pos, pos + size, wl.create({ target: nameOf(p), heading: '', alias: null, embed: true }));
+  if (hits.length) ed.view.dispatch(tr);
+  // data: pictures are dropped by the editor when pasted, so they go in at the cursor.
+  for (const d of datas) if (kept.has(d)) inst.insertEmbed(nameOf(kept.get(d)));
+}
+// Text and pictures copied together (from Word, Outlook, a chat app…) come as the formatted text plus the picture
+// files. The editor would take only the files; instead the text is pasted as it is and each picture in it is
+// swapped for its file, in order. Runs before the editor sees the paste.
+let pasteMixed = false;
+const watchPaste = (el, get) => el.addEventListener('paste', e => {
+  const cd = e.clipboardData, html = cd?.getData('text/html') || ''; if (!/<img/i.test(html) && !(cd?.files?.length && html)) return;
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const imgs = [...doc.querySelectorAll('img[src]')].map(i => i.getAttribute('src'));
+  const datas = imgs.filter(u => /^data:image\//.test(u));
+  const fl = [...(cd.files || [])].filter(f => /^image\//.test(f.type));
+  const mixed = fl.length && (doc.body.textContent || '').trim().length > 0;
+  if (cd.files?.length && !mixed) return; // only pictures: the usual pasted-file path
+  if (mixed) pasteMixed = true;
+  setTimeout(async () => {
+    pasteMixed = false;
+    const pre = new Map();
+    if (mixed) {
+      const paths = await uploadAll(fl);
+      // Match files to the pictures in the text: all of them when the counts agree, else the ones the browser cannot load.
+      const slots = imgs.length === paths.length ? imgs : imgs.filter(u => !/^(https?:|data:)/i.test(u));
+      slots.forEach((u, i) => { if (paths[i] && !pre.has(u)) pre.set(u, paths[i]); });
+      const left = paths.filter(p => ![...pre.values()].includes(p)), inst = get();
+      if (inst && !inst.editor.isDestroyed) for (const p of left) inst.insertEmbed(nameOf(p));
+    }
+    adoptImages(get(), datas, pre);
+  }, 0);
+}, true);
+
 // A live editor outside a note (entry text blocks, long text in the entry form). It works like the daily note's:
 // same links, suggestions, / menu, spelling, pasted pictures and right-click menu. opt: { markdown, placeholder, onChange, Q }
 function liveBox(opt) {
@@ -585,11 +646,12 @@ function liveBox(opt) {
     },
     suggestKey: e => acKey(e),
     slashItems: () => QUICK_TYPES.map(T => ({ k: 'new create add ' + T.keys, t: 'New ' + T.label, d: 'Name it now, add details later', start() { acMake = T.type; } })),
-    onFiles(list) { attach(list); return true; },
+    onFiles(list) { if (pasteMixed) return false; attach(list); return true; },
     pickFiles() { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.onchange = () => i.files.length && attach(i.files); i.click(); },
     onContextMenu: MQ ? info => onTextMenu(MQ, info) : undefined,
     spell: SP
   });
+  watchPaste(el, () => box.inst);
   // Clicks inside the editor are the editor's: the page's own click handlers (open a link, edit a field…) stay out.
   el.addEventListener('click', e => e.stopPropagation());
   return box;
@@ -1471,6 +1533,7 @@ const serverApi = {
   async setFav(b) { const r = await fetch(U('api/fav'), { method: 'POST', headers: J, body: JSON.stringify(b) }); if (!r.ok) throw await fail(r); return r.json(); },
   async setAreas(b) { const r = await fetch(U('api/areas'), { method: 'POST', headers: J, body: JSON.stringify(b) }); if (!r.ok) throw await fail(r); return r.json(); },
   async recipeImport(url) { const r = await fetch(U('api/recipe-import'), { method: 'POST', headers: J, body: JSON.stringify({ url }) }); if (!r.ok) throw await fail(r); return r.json(); },
+  async imageFromUrl(url) { const r = await fetch(U('api/image-from-url'), { method: 'POST', headers: J, body: JSON.stringify({ url }) }); if (!r.ok) throw await fail(r); const x = await r.json(); if (!files.includes(x.path)) files.push(x.path); return x.path; },
   async linkPreview(url) { const r = await fetch(U('api/link-preview'), { method: 'POST', headers: J, body: JSON.stringify({ url }) }); if (!r.ok) throw await fail(r); return r.json(); },
   fileUrl: p => U('files/' + p.split('/').map(enc).join('/')),
   watch(cb) {
@@ -2630,11 +2693,12 @@ function renderRich(Q) {
       suggestKey: e => acKey(e),
       // / menu entries such as "New person": they start a [[ link that offers to create one.
       slashItems: () => QUICK_TYPES.map(T => ({ k: 'new create add ' + T.keys, t: 'New ' + T.label, d: 'Name it now, add details later', start() { acMake = T.type; } })),
-      onFiles(list) { focusPane(Q); addFiles(list, Q); return true; },
+      onFiles(list) { if (pasteMixed) return false; focusPane(Q); addFiles(list, Q); return true; },
       pickFiles() { pickAndAdd(Q); },
       onContextMenu: info => onTextMenu(Q, info),
       spell: SP
     });
+    watchPaste(Q.richEl, () => Q.rich);
     if (Q.act) dayActPlace(Q);
     return;
   }
