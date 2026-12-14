@@ -1914,3 +1914,13 @@ hr.cxdivider{border:0;border-top:1px solid var(--line);margin:18px 0}
   .afviews{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .afvw{white-space:nowrap}
 }
+/* Collapsible headings (Settings → Appearance → Writing). The chevron sits in the left margin, so nothing moves. */
+.rich-doc .cxfh{position:relative}
+.rich-doc .cxfold{position:absolute;left:-24px;top:0;width:20px;height:1.2em;display:flex;align-items:center;justify-content:center;color:var(--muted);cursor:pointer;user-select:none;-webkit-user-select:none;opacity:0;transition:opacity .12s,color .12s;border-radius:4px}
+.rich-doc .cxfold svg{width:14px;height:14px;transform:rotate(90deg);transition:transform .15s}
+.rich-doc .cxfolded .cxfold svg{transform:none}
+.rich-doc .cxfh:hover .cxfold,.rich-doc .cxfolded .cxfold{opacity:1}
+.rich-doc .cxfold:hover{color:var(--leaf)}
+.rich-doc .cxfolded::after{content:'…';margin-left:.35em;color:var(--muted);font-weight:400;pointer-events:none}
+.rich-doc .cxhid{display:none!important}
+@media (hover:none){.rich-doc .cxfold{opacity:.5}}
