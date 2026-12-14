@@ -3250,13 +3250,13 @@ function dxCustom(o, d, path) {
       case 'backlinks': blocks.push(...dxMentions(path)); break;
     }
   }
-  return { kind: d.singular || d.name, icon: d.icon, photo: hero ? dxPhoto(v[hero.id]) : null, props: [...props, dxAreas(path)], blocks, footer: 'CortexUI  ·  ' + d.name };
+  return { kind: d.singular || d.name, icon: d.icon, photo: hero ? dxPhoto(v[hero.id]) : null, props: [...props, dxAreas(path)], blocks, footer: d.name };
 }
 
 function dxPerson(o, path) {
   const pairs = (l, pre) => dxPairs(l).map(({ x, label }) => dxProp(label || pre, pre === 'Phone' ? [{ t: x.value, href: 'tel:' + x.value.replace(/[^\d+*#]/g, '') }] : pre === 'Email' ? [{ t: x.value, href: 'mailto:' + x.value }] : dxR(x.handle || x.value)));
   return {
-    kind: 'Person', icon: '👤', photo: dxPhoto(o.photo), footer: 'CortexUI  ·  People',
+    kind: 'Person', icon: '👤', photo: dxPhoto(o.photo), footer: 'People',
     props: [dxProp('Nickname', o.nickname && dxR(o.nickname)), o.relationship && { label: 'Relationship', chips: [o.relationship] }, dxProp('Birthday', o.birthday && dxR(dxDate(o.birthday))),
       ...(o.anniversaries || []).map(a => dxProp(a.label || 'Anniversary', dxR(dxDate(a.date)))), ...pairs(o.phones, 'Phone'), ...pairs(o.emails, 'Email'),
       dxProp('Address', o.address && dxR(o.address)), ...(o.socials || []).filter(s => s.handle).map(s => dxProp(s.network || 'Social', dxR(s.handle))),
@@ -3268,7 +3268,7 @@ function dxPerson(o, path) {
 function dxPlace(o, path) {
   const pairs = (l, pre, href) => dxPairs(l).map(({ x, label }) => dxProp(label || pre, href ? [{ t: pre === 'Website' ? webLabel(x.value) : x.value, href: href(x.value) }] : dxR(x.value)));
   return {
-    kind: 'Place', icon: '📍', photo: dxPhoto(o.photo), footer: 'CortexUI  ·  Places',
+    kind: 'Place', icon: '📍', photo: dxPhoto(o.photo), footer: 'Places',
     props: [o.category && { label: 'Category', chips: [o.category] }, dxProp('Address', o.address && dxR(o.address)), ...pairs(o.phones, 'Phone', v => 'tel:' + v.replace(/[^\d+*#]/g, '')),
       ...pairs(o.emails, 'Email', v => 'mailto:' + v), ...pairs(o.websites, 'Website', v => webUrl(v) || v), dxProp('Hours', o.hours && dxR(o.hours)),
       dxProp('People', o.people?.length && dxJoin(o.people.map(c => { const r = getIdx().res(c); return r ? dxLink(r, labelOf(r)) : dxR(c); }))), dxAreas(path)],
@@ -3278,7 +3278,7 @@ function dxPlace(o, path) {
 function dxLinkObj(o, path) {
   const img = o.image && /^files\//.test(o.image) ? dxPhoto(o.image) : null;
   return {
-    kind: 'Link', icon: '🔗', photo: img, footer: 'CortexUI  ·  Links',
+    kind: 'Link', icon: '🔗', photo: img, footer: 'Links',
     props: [dxProp('Address', o.url && [{ t: webLabel(o.url), href: o.url }]), dxProp('Site', o.site && dxR(o.site)), o.tags?.length && { label: 'Tags', chips: o.tags }, dxAreas(path)],
     blocks: [...(o.description ? [{ p: dxR(o.description) }] : []), ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxTasks(t => t.links.includes(path)), ...dxMentions(path)]
   };
@@ -3290,7 +3290,7 @@ function dxRecipe(o, path) {
   const n = o.nutrition || {}, N = [['calories', 'Calories', 'kcal'], ['protein', 'Protein', 'g'], ['carbs', 'Carbs', 'g'], ['fat', 'Fat', 'g'], ['satFat', 'Saturated fat', 'g'], ['fiber', 'Fiber', 'g'], ['sugar', 'Sugar', 'g'], ['sodium', 'Sodium', 'mg'], ['cholesterol', 'Cholesterol', 'mg']].filter(([k]) => typeof n[k] === 'number');
   const made = o.made || [];
   return {
-    kind: 'Recipe', icon: '🍳', photo: dxPhoto(o.photo), footer: 'CortexUI  ·  Recipes',
+    kind: 'Recipe', icon: '🍳', photo: dxPhoto(o.photo), footer: 'Recipes',
     props: [dxProp('Servings', o.servings && dxR(o.servings + (o.yieldText ? ` (${o.yieldText})` : ''))), dxProp('Time', [o.prep != null && 'Prep ' + dxMins(o.prep), o.cook != null && 'Cook ' + dxMins(o.cook), (o.total ?? (o.prep != null || o.cook != null ? (o.prep || 0) + (o.cook || 0) : null)) != null && 'Total ' + dxMins(o.total ?? (o.prep || 0) + (o.cook || 0))].filter(Boolean).join('  ·  ') && dxR([o.prep != null && 'Prep ' + dxMins(o.prep), o.cook != null && 'Cook ' + dxMins(o.cook), 'Total ' + dxMins(o.total ?? (o.prep || 0) + (o.cook || 0))].filter(Boolean).join('  ·  '))),
       dxProp('Category', o.category && dxR(o.category)), dxProp('Cuisine', o.cuisine && dxR(o.cuisine)), o.tags?.length && { label: 'Tags', chips: o.tags },
       o.rating ? { label: 'Rating', rating: o.rating, max: 5 } : null, dxProp('Source', o.url && [{ t: o.site || webLabel(o.url), href: o.url }]), dxProp('By', o.author && dxR(o.author)),
@@ -3306,7 +3306,7 @@ function dxTracker(o, path) {
   const KIND = { check: 'Habit (done or not)', count: 'Count', amount: 'Amount', measure: 'Measurement', time: 'Time', rating: 'Rating' };
   const total = Object.values(log).reduce((a, n) => a + n, 0);
   return {
-    kind: 'Tracker', icon: o.icon || '📈', footer: 'CortexUI  ·  Trackers',
+    kind: 'Tracker', icon: o.icon || '📈', footer: 'Trackers',
     props: [{ label: 'Kind', chips: [KIND[o.kind] || o.kind] }, dxProp('Target', o.target != null && dxR(fmt(o.target) + (o.period && o.period !== 'all' ? ' a ' + o.period : ''))), dxProp('Started', o.start && dxR(dxDate(o.start))), dxProp('Due', o.due && dxR(dxDate(o.due))), dxAreas(path)],
     blocks: [{ stats: [['Days logged', String(days.length)], ...(o.kind === 'check' || o.kind === 'rating' || o.kind === 'measure' ? [] : [['Total', fmt(total)]]), ['Streak', cxStreak(log, localDate()) + ' days'], ...(days.length ? [['Last', fmt(log[days[0]])]] : [])] },
       ...(days.length ? [dxH('Log'), { table: { cols: ['Day', 'Value', 'Note'], rows: days.slice(0, 60).map(k => [dxR(dxDate(k)), dxR(fmt(log[k])), dxR(o.memo?.[k] || '')]) }, widths: [2800, 2000, 4560] }] : []),
@@ -3321,14 +3321,14 @@ function dxList(o, path) {
     if (s.name) blocks.push(dxH(s.name)); blocks.push({ list: l.map(row) });
   }
   const done = items.filter(x => x.done); if (done.length) blocks.push(dxH('Completed'), { list: done.map(row) });
-  return { kind: 'List', icon: o.icon || '🛒', footer: 'CortexUI  ·  Lists', props: [dxProp('Items', dxR(`${items.length - done.length} to get, ${done.length} done`)), dxAreas(path)], blocks: [...blocks, ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxMentions(path)] };
+  return { kind: 'List', icon: o.icon || '🛒', footer: 'Lists', props: [dxProp('Items', dxR(`${items.length - done.length} to get, ${done.length} done`)), dxAreas(path)], blocks: [...blocks, ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxMentions(path)] };
 }
 function dxArea(o, path) {
   const { g } = areaGroups(o.id), blocks = [];
   const add = (label, l) => { if (l.length) blocks.push(dxH(label), { list: l.map(x => ({ runs: dxLink(x.p, labelOf(x.p, true)) })) }); };
   add('Days', g.day); add('Pages', g.page); add('Atomic notes', g.atomic); for (const [k, label] of AREA_KINDS) add(label, g[k] || []);
   for (const k of Object.keys(g)) if (!['day', 'page', 'atomic', ...AREA_KINDS.map(x => x[0])].includes(k)) add(k === 'custom' ? 'Entries' : k, g[k]);
-  return { kind: 'Area', icon: o.icon || '◎', footer: 'CortexUI  ·  Areas', props: o.archived ? [{ label: 'Status', chips: ['Archived'] }] : [], blocks: [...(o.description?.trim() ? dxMd(o.description) : []), ...blocks] };
+  return { kind: 'Area', icon: o.icon || '◎', footer: 'Areas', props: o.archived ? [{ label: 'Status', chips: ['Archived'] }] : [], blocks: [...(o.description?.trim() ? dxMd(o.description) : []), ...blocks] };
 }
 function dxNote(p) {
   const n = notes.get(p); if (!n) return null;
@@ -3339,7 +3339,7 @@ function dxNote(p) {
   return {
     kind: isDaily(p) ? 'Daily note' : isAtomic(p) ? 'Atomic note' : 'Page', icon: isDaily(p) ? '📅' : isAtomic(p) ? '✦' : '📄', title,
     meta: [dt, dir && 'In ' + dir.replace(/\/$/, ''), n.mtime && 'Last edited ' + dxDay(n.mtime)].filter(Boolean).join('  ·  '),
-    props: [dxAreas(p)], blocks: [...blocks, ...(isDaily(p) ? [] : dxMentions(p))], footer: 'CortexUI  ·  ' + (isDaily(p) ? 'Daily notes' : isAtomic(p) ? 'Atomic notes' : 'Pages')
+    props: [dxAreas(p)], blocks: [...blocks, ...(isDaily(p) ? [] : dxMentions(p))], footer: (isDaily(p) ? 'Daily notes' : isAtomic(p) ? 'Atomic notes' : 'Pages')
   };
 }
 // The model for whatever is open, or null when it is a list or a settings page rather than one entry.
