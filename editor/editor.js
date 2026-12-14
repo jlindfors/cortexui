@@ -732,6 +732,51 @@ export function create(el, host) {
     }
     return true;
   }
+  // Typing keeps your line at eye level (about the middle of the screen) instead of pinning it to the bottom edge.
+  // A line already above eye level stays where you scrolled it; a line you clicked lower down doesn't creep further down.
+  const scrollerOf = el => {
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+      const o = getComputedStyle(n).overflowY;
+      if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n;
+    }
+    return null;
+  };
+  const Typewriter = Extension.create({
+    name: 'cortexTypewriter',
+    addProseMirrorPlugins: () => {
+      let last = null; // { sc, y }: the caret's bottom in the scroller's content, as of the last typing or click
+      const mark = view => {
+        const sc = scrollerOf(view.dom); if (!sc || !view.state.selection.empty) { last = null; return; }
+        try { last = { sc, y: view.coordsAtPos(view.state.selection.head).bottom - sc.getBoundingClientRect().top + sc.scrollTop }; } catch { last = null; }
+      };
+      return [new Plugin({
+        key: new PluginKey('cortexTypewriter'),
+        props: {
+          // A click puts the caret somewhere new: start from there, so typing on a line low on the screen doesn't jump it up.
+          handleDOMEvents: { mouseup(view) { requestAnimationFrame(() => mark(view)); return false; } },
+          handleScrollToSelection(view) {
+            const sel = view.state.selection;
+            if (!sel.empty || !view.hasFocus()) return false;
+            const sc = scrollerOf(view.dom); if (!sc) return false;
+            let c; try { c = view.coordsAtPos(sel.head); } catch { return false; }
+            const r = sc.getBoundingClientRect(), vv = window.visualViewport;
+            const top = Math.max(r.top, 0), bottom = Math.min(r.bottom, vv ? vv.offsetTop + vv.height : innerHeight), h = bottom - top;
+            if (h < 160 || c.top < top) { last = null; return false; } // tiny view, or the line is above the view: the usual scrolling
+            const eye = top + h * 0.5;
+            // Where the caret was a moment ago, on screen now (counts any scrolling you did since).
+            // A caret that was off screen (you scrolled up to read) comes back at eye level, not at the bottom edge.
+            let was = last && last.sc === sc ? last.y - sc.scrollTop + r.top : -1;
+            if (was > bottom - 24) was = -1;
+            const keep = Math.max(eye, was);
+            if (c.bottom > keep) sc.scrollTop += c.bottom - keep;
+            mark(view);
+            return true;
+          }
+        }
+      })];
+    }
+  });
+
   const QuickMetaLeave = Extension.create({
     name: 'cortexQuickMetaLeave',
     addProseMirrorPlugins: () => [new Plugin({
@@ -1123,7 +1168,7 @@ export function create(el, host) {
       Markdown.configure({ markedOptions: { gfm: true, breaks: false } }),
       CortexTaskList, CortexTaskItem.configure({ nested: true }), TaskMeta,
       TableKit.configure({ table: { resizable: false } }),
-      CortexCode, CodeEnter, CortexImage, WikiLink, Tags, Spell, Suggest, TaskShortcut, QuickMeta, QuickMetaLeave, Slash, Highlight, fold.ext,
+      CortexCode, CodeEnter, CortexImage, WikiLink, Tags, Spell, Suggest, TaskShortcut, QuickMeta, QuickMetaLeave, Slash, Highlight, fold.ext, Typewriter,
       Placeholder.configure({ placeholder: host.placeholder || 'Start writing…' })
     ],
     content: host.markdown || '', contentType: 'markdown',
