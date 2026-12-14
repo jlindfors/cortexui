@@ -200,10 +200,177 @@ function clean(md) {
   return md.replace(/^[ \t]*(?:&nbsp;|\u00a0)[ \t]*$/gm, '').replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '').replace(/\n*$/, '\n');
 }
 
+// ---- Collapsible headings (a setting, off by default) ----
+// Each heading gets a chevron in the left margin that folds everything under it, up to the next heading of the
+// same or a higher level. Folding is only a view: the markdown is never changed. Which headings are folded is
+// remembered per note in this browser (host.foldKey()), by heading text.
+let foldOn = false;
+const foldEditors = new Set();
+export function setFolding(on) {
+  on = !!on; if (on === foldOn) return; foldOn = on;
+  for (const v of foldEditors) if (!v.isDestroyed) v.dispatch(v.state.tr.setMeta(foldKey, { refresh: true }));
+}
+const foldKey = new PluginKey('cortexFold');
+const FOLD_LS = 'cortexui.folds';
+const foldStore = { get(k) { try { return (JSON.parse(localStorage.getItem(FOLD_LS) || '{}'))[k] || []; } catch { return []; } },
+  set(k, list) { try { const all = JSON.parse(localStorage.getItem(FOLD_LS) || '{}'); if (list.length) all[k] = list; else delete all[k]; localStorage.setItem(FOLD_LS, JSON.stringify(all)); } catch {} } };
+// Top-level headings with the range they fold: [{ pos, end, level, node }] (end = where the section stops).
+function foldSections(doc) {
+  const hs = [];
+  doc.forEach((n, pos) => { if (n.type.name === 'heading') hs.push({ pos, level: n.attrs.level, node: n }); });
+  for (let i = 0; i < hs.length; i++) {
+    const nx = hs.slice(i + 1).find(h => h.level <= hs[i].level);
+    hs[i].end = nx ? nx.pos : doc.content.size;
+  }
+  return hs;
+}
+// Names that survive reloads: level + text + which one of that name it is.
+function foldNames(doc, folded) {
+  const seen = new Map(), out = [];
+  for (const h of foldSections(doc)) {
+    const id = h.level + '|' + h.node.textContent.trim(), n = seen.get(id) || 0; seen.set(id, n + 1);
+    if (folded.includes(h.pos)) out.push(id + '|' + n);
+  }
+  return out;
+}
+function foldFromNames(doc, names) {
+  const seen = new Map(), out = [];
+  for (const h of foldSections(doc)) {
+    const id = h.level + '|' + h.node.textContent.trim(), n = seen.get(id) || 0; seen.set(id, n + 1);
+    if (names.includes(id + '|' + n)) out.push(h.pos);
+  }
+  return out;
+}
+// The folded ranges that hide something: [{ from, to, pos }] (from = just after the heading).
+function hiddenRanges(state) {
+  const st = foldKey.getState(state); if (!foldOn || !st?.folded.length) return [];
+  const out = [];
+  for (const h of foldSections(state.doc)) {
+    if (!st.folded.includes(h.pos)) continue;
+    const from = h.pos + h.node.nodeSize;
+    if (h.end > from && !out.some(r => from >= r.from && from < r.to)) out.push({ from, to: h.end, pos: h.pos });
+  }
+  return out;
+}
+function foldExtension(host) {
+  const keyOf = () => (typeof host.foldKey === 'function' ? host.foldKey() : host.foldKey) || '';
+  const save = state => { const k = keyOf(); if (k) foldStore.set(k, foldNames(state.doc, foldKey.getState(state).folded)); };
+  const toggle = (view, pos) => view.dispatch(view.state.tr.setMeta(foldKey, { toggle: pos }));
+  const ctl = { quiet: false };
+  ctl.ext = Extension.create({
+    name: 'cortexFold',
+    addProseMirrorPlugins: () => [new Plugin({
+      key: foldKey,
+      state: {
+        init: (_, state) => { const k = keyOf(); return { folded: k ? foldFromNames(state.doc, foldStore.get(k)) : [] }; },
+        apply(tr, v, old, state) {
+          const m = tr.getMeta(foldKey);
+          let folded = v.folded;
+          if (tr.docChanged) {
+            folded = folded.map(p => tr.mapping.mapResult(p, 1)).filter(r => !r.deleted).map(r => r.pos)
+              .filter(p => state.doc.nodeAt(p)?.type.name === 'heading' && state.doc.resolve(p).depth === 0);
+          }
+          if (m?.reload) { const k = keyOf(); folded = k ? foldFromNames(state.doc, foldStore.get(k)) : []; }
+          if (m?.toggle != null) folded = folded.includes(m.toggle) ? folded.filter(p => p !== m.toggle) : [...folded, m.toggle];
+          if (m?.open) folded = folded.filter(p => !m.open.includes(p));
+          return folded.length === v.folded.length && folded.every((p, i) => p === v.folded[i]) ? v : { folded };
+        }
+      },
+      view(view) {
+        foldEditors.add(view);
+        return {
+          update(v, prev) {
+            if (ctl.quiet) return;
+            const a = foldKey.getState(v.state), b = foldKey.getState(prev);
+            if (a !== b || (a.folded.length && v.state.doc !== prev.doc)) save(v.state);
+          },
+          destroy: () => foldEditors.delete(view)
+        };
+      },
+      // A cursor that would land inside a folded section skips over it: ↓ goes past it, ↑ stops at its heading.
+      appendTransaction(trs, old, state) {
+        const sel = state.selection; if (!sel.empty || !trs.some(t => t.selectionSet)) return null;
+        const r = hiddenRanges(state).find(x => sel.from >= x.from && sel.from < x.to); if (!r) return null;
+        if (trs.some(t => t.docChanged)) return state.tr.setMeta(foldKey, { open: [r.pos] });
+        const down = sel.from > old.selection.from;
+        let target = down && r.to < state.doc.content.size ? TextSelection.findFrom(state.doc.resolve(r.to), 1) : null;
+        if (!target) target = TextSelection.create(state.doc, r.from - 1);
+        return state.tr.setSelection(target);
+      },
+      props: {
+        decorations(state) {
+          if (!foldOn) return null;
+          const st = foldKey.getState(state), decos = [];
+          for (const h of foldSections(state.doc)) {
+            const shut = st.folded.includes(h.pos) && h.end > h.pos + h.node.nodeSize;
+            decos.push(Decoration.node(h.pos, h.pos + h.node.nodeSize, { class: 'cxfh' + (shut ? ' cxfolded' : '') }));
+            decos.push(Decoration.widget(h.pos + 1, view => {
+              const b = document.createElement('span');
+              b.className = 'cxfold'; b.contentEditable = 'false'; b.setAttribute('role', 'button');
+              b.setAttribute('aria-label', shut ? 'Expand section' : 'Collapse section'); b.title = shut ? 'Expand' : 'Collapse';
+              b.setAttribute('aria-expanded', String(!shut));
+              b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+              b.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });
+              b.addEventListener('click', e => {
+                e.preventDefault(); e.stopPropagation();
+                const pos = foldSections(view.state.doc).find(x => view.nodeDOM(x.pos)?.contains(b))?.pos;
+                if (pos != null) toggle(view, pos);
+              });
+              return b;
+            }, { side: -1, ignoreSelection: true, key: 'fold' + (shut ? 'c' : 'o'), stopEvent: () => true }));
+            if (shut) state.doc.nodesBetween(h.pos + h.node.nodeSize, h.end, (n, p) => { decos.push(Decoration.node(p, p + n.nodeSize, { class: 'cxhid' })); return false; });
+          }
+          return DecorationSet.create(state.doc, decos);
+        },
+        handleKeyDown(view, e) {
+          if (!foldOn || e.ctrlKey || e.metaKey || e.altKey) return false;
+          const { state } = view, sel = state.selection; if (!sel.empty) return false;
+          const $h = sel.$head, ranges = hiddenRanges(state); if (!ranges.length) return false;
+          // Arrow keys step over a folded section: from its heading to the line after it, and back.
+          const vert = e.key === 'ArrowDown' || e.key === 'ArrowUp', fwd = e.key === 'ArrowDown' || e.key === 'ArrowRight';
+          if (!e.shiftKey && (vert || e.key === 'ArrowLeft' || e.key === 'ArrowRight') && $h.depth >= 1) {
+            const top = $h.before(1);
+            if (fwd) {
+              const r = ranges.find(x => x.pos === top);
+              if (r && (vert ? view.endOfTextblock('down') : $h.parentOffset === $h.parent.content.size)) {
+                if (r.to >= state.doc.content.size) return true;
+                const to = TextSelection.findFrom(state.doc.resolve(r.to), 1); if (!to) return true;
+                view.dispatch(state.tr.setSelection(vert ? to : TextSelection.create(state.doc, to.from)).scrollIntoView()); return true;
+              }
+            } else {
+              const r = ranges.find(x => x.to === top), first = TextSelection.findFrom(state.doc.resolve(top), 1);
+              if (r && first && first.$from.start() === $h.start() && (vert ? view.endOfTextblock('up') : $h.parentOffset === 0)) {
+                view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, r.from - 1)).scrollIntoView()); return true;
+              }
+            }
+          }
+          // Enter at the end of a folded heading opens it (the new line belongs to that section).
+          // Joining a line with hidden text (Delete at the end of a folded heading, Backspace just after a section)
+          // opens the section first, so nothing changes out of sight.
+          if ((e.key === 'Delete' || (e.key === 'Enter' && $h.parent.type.name === 'heading')) && $h.depth >= 1 && $h.parentOffset === $h.parent.content.size) {
+            const r = ranges.find(x => x.pos === $h.before(1)); if (r) view.dispatch(state.tr.setMeta(foldKey, { open: [r.pos] }));
+          }
+          if (e.key === 'Backspace' && $h.depth >= 1 && $h.parentOffset === 0) {
+            const at = $h.before(1), r = ranges.find(x => x.to === at); if (r) view.dispatch(state.tr.setMeta(foldKey, { open: [r.pos] }));
+          }
+          return false;
+        }
+      }
+    })]
+  });
+  return ctl;
+}
+// Open any folded section that hides pos (before jumping to a task, highlight or heading inside it).
+function foldReveal(ed, pos) {
+  const open = hiddenRanges(ed.state).filter(r => pos >= r.from && pos < r.to).map(r => r.pos);
+  if (open.length) ed.view.dispatch(ed.state.tr.setMeta(foldKey, { open }));
+}
+
 export function create(el, host) {
   // host: { markdown, placeholder, onChange(md), onFocus(), resolve(target) -> { cls, title }, fileUrl(path) -> url,
   //         onOpen(target, heading, newTab), onTag(tag), onSuggest(state|null), suggestKey(event) -> bool, onFiles(files) -> bool }
   const linkViews = new Set();
+  const fold = foldExtension(host);
 
   // [[target#heading|alias]] and ![[file]] become one unbreakable chip; the markdown is written back exactly.
   const WikiLink = Node.create({
@@ -1001,7 +1168,7 @@ export function create(el, host) {
       Markdown.configure({ markedOptions: { gfm: true, breaks: false } }),
       CortexTaskList, CortexTaskItem.configure({ nested: true }), TaskMeta,
       TableKit.configure({ table: { resizable: false } }),
-      CortexCode, CodeEnter, CortexImage, WikiLink, Tags, Spell, Suggest, TaskShortcut, QuickMeta, QuickMetaLeave, Slash, Highlight, Typewriter,
+      CortexCode, CodeEnter, CortexImage, WikiLink, Tags, Spell, Suggest, TaskShortcut, QuickMeta, QuickMetaLeave, Slash, Highlight, fold.ext, Typewriter,
       Placeholder.configure({ placeholder: host.placeholder || 'Start writing…' })
     ],
     content: host.markdown || '', contentType: 'markdown',
@@ -1060,7 +1227,11 @@ export function create(el, host) {
     // Replace the whole document without counting it as an edit. Keeps the cursor where it was when it can.
     setMarkdown(md) {
       const { from, to } = ed.state.selection, had = ed.isFocused;
-      ed.commands.setContent(md, { contentType: 'markdown', emitUpdate: false });
+      fold.quiet = true;
+      try {
+        ed.commands.setContent(md, { contentType: 'markdown', emitUpdate: false });
+        ed.view.dispatch(ed.state.tr.setMeta(foldKey, { reload: true }));
+      } finally { fold.quiet = false; }
       if (had) { const max = ed.state.doc.content.size; try { ed.commands.setTextSelection({ from: Math.min(from, max), to: Math.min(to, max) }); } catch {} }
     },
     focus: (where = 'end') => ed.commands.focus(where),
@@ -1104,6 +1275,7 @@ export function create(el, host) {
       let r = runs[n];
       if (text && (!r || r.text.trim() !== text.trim())) r = runs.find(x => x.text.trim() === text.trim()) || r;
       if (!r) return false;
+      foldReveal(ed, r.from);
       ed.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(r.to).run();
       const dom = ed.view.domAtPos(r.from).node, el = dom.nodeType === 1 ? dom : dom.parentElement;
       el?.scrollIntoView?.({ block: 'center' });
@@ -1122,6 +1294,7 @@ export function create(el, host) {
       let at = null, i = 0;
       ed.state.doc.descendants((node, pos) => { if (at != null) return false; if (node.type.name === 'taskItem') { if (i++ === n) { at = pos; return false; } } });
       if (at == null) return false;
+      foldReveal(ed, at);
       const para = ed.state.doc.nodeAt(at).firstChild;
       ed.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(at + 2 + (para ? para.content.size : 0)).run();
       const dom = ed.view.nodeDOM(at);
@@ -1139,6 +1312,7 @@ export function create(el, host) {
       let at = null;
       ed.state.doc.descendants((n, pos) => { if (at == null && n.type.name === 'heading' && n.textContent.trim().toLowerCase() === text.trim().toLowerCase()) at = pos; });
       if (at == null) return false;
+      foldReveal(ed, at);
       ed.commands.setTextSelection(at + 1);
       const dom = ed.view.nodeDOM(at); dom?.scrollIntoView?.({ block: 'start' });
       return true;
