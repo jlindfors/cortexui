@@ -116,7 +116,7 @@ kbd{font:500 11px/1 var(--ui);border:1px solid currentColor;border-radius:4px;pa
 .ed{resize:none;border:0;outline:0;background:var(--bg);color:var(--ink);font:14.5px/1.75 var(--mono);padding:28px max(24px,calc((100% - 780px)/2)) 40vh;height:100%;width:100%;tab-size:2}
 .pbody.split .ed{border-right:1px solid var(--line);padding:28px 28px 40vh;background:var(--soft)}
 .ed::placeholder{color:var(--muted)}
-.view,.livebox,.rich{overflow:auto;padding:28px max(24px,calc((100% - 720px)/2)) 30vh;height:100%}
+.view,.livebox,.rich{overflow:auto;padding:28px max(24px,calc((100% - 720px)/2)) 60vh;height:100%}
 .pbody.split .view{padding:28px 32px 30vh}
 
 /* live preview: every block is shown styled; the block you are in shows its markdown */
@@ -259,7 +259,7 @@ body.loading #main,body.loading #margin{opacity:.6}
   .pbody.split{grid-template-columns:minmax(0,1fr)}
   .pbody.split>.view{display:none}
   .pbody.split .ed,.ed{padding:20px 16px 40vh;background:var(--bg);border:0}
-  .view,.livebox,.pbody.split .view{padding:20px 16px 30vh}
+  .view,.livebox,.pbody.split .view{padding:20px 16px 50vh}
   .md{font-size:16.5px}
   #tree button{min-height:40px}
   .ghint{display:none}
