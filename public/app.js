@@ -649,6 +649,7 @@ function liveBox(opt) {
     onFiles(list) { if (pasteMixed) return false; attach(list); return true; },
     pickFiles() { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.onchange = () => i.files.length && attach(i.files); i.click(); },
     onContextMenu: MQ ? info => onTextMenu(MQ, info) : undefined,
+    foldKey: opt.foldKey,
     spell: SP
   });
   watchPaste(el, () => box.inst);
@@ -694,7 +695,7 @@ function cxLiveMount(Q, o, d, had) {
     let E = L.eds.get(key);
     if (!E) {
       E = { id: o.id, key, base: val, md: val, timer: 0, chain: Promise.resolve(), busy: 0 };
-      E.box = liveBox({ Q, markdown: val, placeholder: slot.dataset.ph, onChange: md => { E.md = md; clearTimeout(E.timer); E.timer = setTimeout(() => cxLiveSave(E), 800); } });
+      E.box = liveBox({ Q, markdown: val, placeholder: slot.dataset.ph, foldKey: 'e:' + o.id + ':' + key, onChange: md => { E.md = md; clearTimeout(E.timer); E.timer = setTimeout(() => cxLiveSave(E), 800); } });
       E.box.el.addEventListener('focusout', e => {
         if (Q.cxLiveBusy || (e.relatedTarget && E.box.el.contains(e.relatedTarget))) return;
         // Leaving the block: drop the empty task or line you were about to type, so no blank rows stay behind.
@@ -2733,6 +2734,7 @@ function renderRich(Q) {
       onFiles(list) { if (pasteMixed) return false; focusPane(Q); addFiles(list, Q); return true; },
       pickFiles() { pickAndAdd(Q); },
       onContextMenu: info => onTextMenu(Q, info),
+      foldKey: () => 'n:' + Q.richPath,
       spell: SP
     });
     watchPaste(Q.richEl, () => Q.rich);
@@ -8224,14 +8226,14 @@ async function loadSettings() {
   if (api?.kind === 'server') {
     try { const r = await fetch('api/settings', { cache: 'no-store' }); if (r.ok) appSet = await r.json(); } catch {}
   } else appSet = LS.get('cortexui.settings', {}) || {};
-  CortexTheme.apply(appSet.accent || null);
+  CortexTheme.apply(appSet.accent || null); applyFolding();
   // Leave the page alone while its colour picker is open.
   if (document.activeElement?.closest?.('.stpage')) return;
   for (const Q of panes) if (Q.active === '@settings') paintPane(Q);
 }
 async function saveSettings(patch) {
   appSet = { ...appSet, ...patch }; if (patch.accent === null) delete appSet.accent;
-  CortexTheme.apply(appSet.accent || null);
+  CortexTheme.apply(appSet.accent || null); applyFolding();
   for (const Q of panes) if (Q.active === '@settings') paintPane(Q);
   if (api?.kind !== 'server') { LS.set('cortexui.settings', appSet); return; }
   try {
@@ -8239,6 +8241,8 @@ async function saveSettings(patch) {
     if (r.ok) appSet = await r.json(); else toast('Could not save that setting.');
   } catch { toast('Could not reach CortexUI. Check the connection.'); }
 }
+// Collapsible headings: a chevron beside each heading in the live editor folds its section (a view only).
+function applyFolding() { if (typeof CortexEditor !== 'undefined') CortexEditor.setFolding(!!appSet.foldHeadings); }
 function pickAccent(c) {
   c = String(c || '').toLowerCase();
   if (!CortexTheme.valid(c)) return;
@@ -8295,6 +8299,8 @@ function renderSettings(Q) {
       <div class="stpside"><span class="stplogo"><svg><use href="#i-logo"/></svg>CortexUI</span><span class="stpitem on"><svg><use href="#i-cal"/></svg>Daily notes</span><span class="stpitem"><svg><use href="#i-person"/></svg>People</span><span class="stpitem"><svg><use href="#i-page"/></svg>Pages</span></div>
       <div class="stpmain"><b>Preview</b><p>Met <a class="wl">Sam Rivera</a> about the <a class="wl">Garden plan</a>. <span class="tag">#ideas</span></p><p><button class="primary" tabindex="-1">New page</button></p></div>
     </div>
+    <div class="stlbl head"><b>Writing</b><small>How notes and text blocks behave while you write.</small></div>
+    <div class="strows"><label class="strow stside"><span class="stlbl"><b>Collapsible headings</b><small>A chevron beside each heading folds everything under it, up to the next heading of the same or a higher level. Folding only hides text on screen; your notes are not changed.</small></span><input type="checkbox" class="sttog" data-set="foldHeadings"${appSet.foldHeadings ? ' checked' : ''} role="switch" aria-label="Collapsible headings"></label></div>
   </section>
   <section class="stsec" data-k="obj"><h2>Objects</h2>
     <div class="stlbl head"><b>Sidebar menu</b><small>Turn off the objects you don't use to keep the sidebar short. Nothing is deleted: hidden objects still open from links and search, and you can turn them back on any time. Daily notes and Areas always stay.</small></div>
@@ -8348,6 +8354,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.classList?.contains('sttog') && t.dataset.set) return saveSettings({ [t.dataset.set]: t.checked });
   if (t.classList?.contains('sttog')) {
     const k = t.dataset.k, show = t.checked;
     if (OBJ_LOCKED.includes(k)) { t.checked = true; return; }

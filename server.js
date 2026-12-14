@@ -397,6 +397,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 function cleanSettings(o) {
   const out = {};
   if (o && HEX.test(String(o.accent || ''))) out.accent = String(o.accent).toLowerCase();
+  if (o && typeof o.foldHeadings === 'boolean') out.foldHeadings = o.foldHeadings;
   if (o && Array.isArray(o.recent)) out.recent = o.recent.filter(c => HEX.test(String(c))).map(c => c.toLowerCase()).slice(0, 8);
   return out;
 }
