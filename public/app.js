@@ -3125,6 +3125,7 @@ function toggleMenu(show) {
   const r = $('#moreBtn').getBoundingClientRect();
   m.style.top = r.bottom + 6 + 'px'; m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px';
   m.querySelector('[data-a=move]').hidden = !cur;
+  const ep = P?.active || cur; m.querySelector('[data-a=docx]').hidden = !ep || !((notes.has(ep) && !ep.startsWith('@')) || objRef(ep)?.o);
 }
 $('#moreBtn').addEventListener('click', e => { e.stopPropagation(); toggleMenu($('#menuPop').hidden); });
 document.addEventListener('click', e => { if (!e.target.closest('#menuPop')) toggleMenu(false); if (!e.target.closest('#ctx')) hideCtx(); if (!e.target.closest('#wsPop')) $('#wsPop').hidden = true; });
@@ -3136,6 +3137,7 @@ $('#menuPop').addEventListener('click', async e => {
   if (a === 'spelling') return openSpelling();
   if (a === 'install') return openInstall();
   if (a === 'layout') return blStart(P);
+  if (a === 'docx') return exportDocx(P?.active || cur);
   if (a === 'backup') { if (api.kind !== 'server') return toast('Backups are made by the CortexUI server.'); await flushAll(); location.href = U('api/backup'); return; }
   const n = notes.get(cur); if (!n || view !== 'note') return toast('Open a note first.');
   if (a === 'copy') { try { await navigator.clipboard.writeText(n.body); toast('Copied the markdown.'); } catch { toast('Copying is blocked here. Select the text and copy it instead.'); } }
@@ -3143,6 +3145,229 @@ $('#menuPop').addEventListener('click', async e => {
   if (a === 'move') { titleEl.value = cur; titleEl.focus(); titleEl.setSelectionRange(0, dirOf(cur).length); toast('Edit the folder part, then press Enter. Use / between folders.'); }
   if (a === 'delete') deleteCurrent();
 });
+
+// ---------- Export as Word (.docx) ----------
+// Every entry (notes, daily notes, people, places, links, recipes, trackers, lists, areas and custom objects) can be
+// saved as a styled Word file. It follows the entry's page: its properties as a card, then its sections in order.
+// Code stays real text, coloured like the app; [[links]] open the entry in CortexUI. Built in the browser (public/docx.js).
+const dxUrl = p => location.origin + location.pathname + location.search + '#open=' + encodeURIComponent(p);
+const dxAbs = u => new URL(u, location.href).href;
+const dxDay = ms => (ms ? new Date(ms).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : '');
+const dxDate = v => (v ? new Date(v + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : '');
+const dxMins = m => (m == null ? '' : m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + Math.round(m % 60) + ' min' : ''}` : Math.round(m) + ' min');
+const dxR = s => [{ t: String(s ?? '') }];
+const dxLink = (p, label) => [{ t: label, wiki: p }];
+const dxJoin = (parts, sep = ', ') => parts.flatMap((r, i) => (i ? [{ t: sep }, ...r] : r));
+function dxMd(body) {
+  if (!String(body || '').trim()) return [];
+  const el = document.createElement('div'); el.innerHTML = renderMd(body); decorate(el);
+  return CortexDocx.fromHtml(el);
+}
+// One line of markdown as runs (a task, an item).
+const dxLine = s => { const b = dxMd(s); return b[0]?.p || b[0]?.list?.[0]?.runs || dxR(s); };
+// Blocks squeezed into a callout: paragraphs and list lines.
+const dxParas = blocks => blocks.flatMap(b => b.p ? [b.p] : b.h ? [b.runs.map(r => ({ ...r, b: 1 }))] : b.list ? b.list.map(x => [{ t: x.check ? (x.check === 'done' ? '☑ ' : '☐ ') : '•  ', sym: 1 }, ...x.runs]) : b.code != null ? [[{ t: b.code, code: 1 }]] : b.quote ? b.quote : []);
+const dxPairs = l => (l || []).filter(x => x.value).map(x => ({ x, label: x.label || x.network || '' }));
+function dxProp(label, runs) { return runs && runs.length && runs.some(r => r.t || r.imgSrc) ? { label, runs } : null; }
+function dxAreas(p) { const l = areasOf(p).map(id => areas.get(id)).filter(Boolean); return l.length ? { label: 'Areas', runs: dxJoin(l.map(a => dxLink(areaPath(a.id), a.name))) } : null; }
+function dxMentions(me) {
+  const I = getIdx(), back = [...(I.back.get(me) || [])].sort((a, c) => (isDaily(c) - isDaily(a)) || (isDaily(a) ? c.localeCompare(a) : cmp(labelOf(a), labelOf(c))));
+  return back.length ? [{ section: 'Mentioned in' }, { list: back.map(q => ({ runs: dxLink(q, labelOf(q, true)) })) }] : [];
+}
+function dxTasks(pick) {
+  const ts = sortTasks(allTasks().filter(t => isOpenT(t) && pick(t)), { sort: 'smart' });
+  if (!ts.length) return [];
+  return [{ section: 'Open tasks' }, { list: ts.map(t => { const m = t.raw.match(TASK_LINE); return { check: t.status, runs: [...dxLine(m ? m[4] : t.raw), { t: '   ' }, ...dxLink(t.path, labelOf(t.path, true)).map(r => ({ ...r, i: 1 }))] }; }) }];
+}
+const dxPhoto = f => (f ? { imgSrc: dxAbs(api.fileUrl(f)), want: 200 } : null);
+const dxH = (t, h = 2) => ({ h, runs: dxR(t) });
+
+// A custom entry: its layout's blocks, main column then side column.
+function dxCustomValue(p, x) {
+  if (x == null || x === '' || (Array.isArray(x) && !x.length)) return null;
+  switch (p.type) {
+    case 'select': return { chips: [x] };
+    case 'multi': return { chips: x };
+    case 'rating': return { rating: x, max: p.max || 5 };
+    case 'checkbox': return { check: !!x };
+    case 'url': { const u = webUrl(x); return { runs: u ? [{ t: webLabel(x), href: u }] : dxR(x) }; }
+    case 'email': return { runs: [{ t: x, href: 'mailto:' + x }] };
+    case 'phone': return { runs: [{ t: x, href: 'tel:' + String(x).replace(/[^\d+*#]/g, '') }] };
+    case 'relation': return { runs: dxJoin(x.map(r => { const path = cxRefPath(p.target, r), n = cxRefName(p.target, r) || '(gone)'; return p.target === 'file' ? [{ t: n, href: dxAbs(api.fileUrl(r)) }] : path && exists(path) ? dxLink(path, n) : dxR(n); })) };
+    case 'files': return { runs: dxJoin(x.map(f => [{ t: baseName(f), href: dxAbs(api.fileUrl(f)) }])) };
+    case 'date': return { runs: dxR(dxDate(x)) };
+    case 'image': case 'items': case 'log': case 'longtext': return null;
+    default: return { runs: dxR(cxText(p, x)) };
+  }
+}
+function dxCustom(o, d, path) {
+  const v = o.v || {}, pg = cxPage(d), shown = l => l.filter(b => OD.shows(b, v)), all = [...shown(pg.main), ...shown(pg.side)];
+  const hero = d.props.find(p => p.type === 'image' && v[p.id]);
+  const propIds = [...new Set(all.filter(b => b.kind === 'props').flatMap(b => (b.props?.length ? b.props : d.props.filter(x => !OD.BIG.has(x.type)).map(x => x.id))))];
+  const props = propIds.map(id => d.props.find(x => x.id === id)).filter(Boolean).map(p => { const x = dxCustomValue(p, v[p.id]); return x && { label: p.name, ...x }; }).filter(Boolean);
+  const blocks = [];
+  for (const b of all) {
+    const p = b.prop ? d.props.find(x => x.id === b.prop) : null, title = cxBlockTitle(b, d);
+    switch (b.kind) {
+      case 'text': { const md = dxMd(v[p.id]); if (md.length) blocks.push(dxH(title, 3), ...md); break; }
+      case 'heading': { const x = cxBval(o, b); if (String(x).trim()) blocks.push(dxH(x, b.level === 3 ? 3 : 2)); break; }
+      case 'note': { const md = dxMd(cxBval(o, b)); if (md.length) blocks.push(...(b.title ? [dxH(title, 3)] : []), ...md); break; }
+      case 'callout': { const x = dxParas(dxMd(cxBval(o, b))); if (x.length) blocks.push({ callout: b.tone || 'info', title: b.title || '', paras: x }); break; }
+      case 'divider': blocks.push({ divider: 1 }); break;
+      case 'table': {
+        const { cols, rows } = cxTableData(o, b), full = rows.filter(r => r.some(c => String(c).trim()));
+        blocks.push(...(b.title ? [dxH(title, 3)] : []), { table: { cols: cols.some(c => c) ? cols : null, rows: (full.length ? full : [cols.map(() => '')]).map(r => r.map(c => dxR(c))) } });
+        break;
+      }
+      case 'items': {
+        const l = Array.isArray(v[p.id]) ? v[p.id] : []; if (!l.length) break;
+        blocks.push(dxH(title, 3), { list: l.map(x => ({ runs: dxLine(x.t), check: p.check ? (x.done ? 'done' : 'todo') : null })), ordered: !p.check && p.numbered });
+        break;
+      }
+      case 'log': {
+        const log = v[p.id] && typeof v[p.id] === 'object' ? v[p.id] : {}, days = Object.keys(log).sort().reverse(), goal = cxGoal(o, p), unit = p.unit ? ' ' + p.unit : '';
+        const fmt = n => (p.kind === 'check' ? (n ? 'Done' : '—') : Math.round(n * 100) / 100 + unit);
+        const total = Object.values(log).reduce((a, n) => a + n, 0);
+        blocks.push(dxH(title, 3), { stats: [['Total', p.kind === 'check' ? days.length + ' days' : fmt(total)], ['Days logged', String(days.length)], ['Streak', cxStreak(log, localDate()) + ' days'], ...(goal != null ? [['Goal', fmt(goal) + (goal ? ` · ${Math.min(100, Math.round(total / goal * 100))}%` : '')]] : [])] });
+        if (days.length) blocks.push({ table: { cols: ['Day', p.name], rows: days.slice(0, 14).map(k => [dxR(dxDate(k)), dxR(fmt(log[k]))]) } });
+        break;
+      }
+      case 'gallery': {
+        const x = v[p.id], l = (Array.isArray(x) ? x : x ? [x] : []).filter(f => !(hero && hero.id === p.id && f === v[hero.id] && p.type === 'image'));
+        if (!l.length) break;
+        blocks.push(dxH(title, 3), ...l.map(f => ({ p: IMG.test(f) ? [{ imgSrc: dxAbs(api.fileUrl(f)), alt: baseName(f) }] : [{ t: '📎 ' + baseName(f), href: dxAbs(api.fileUrl(f)) }] })));
+        break;
+      }
+      case 'relation': {
+        const l = Array.isArray(v[p.id]) ? v[p.id] : []; if (!l.length) break;
+        blocks.push(dxH(title, 3), p.target === 'file'
+          ? { list: l.map(f => ({ runs: [{ t: baseName(f), href: dxAbs(api.fileUrl(f)) }] })) }
+          : { list: l.map(r => { const path2 = cxRefPath(p.target, r), n = cxRefName(p.target, r) || '(gone)'; return { runs: path2 && exists(path2) ? dxLink(path2, n) : dxR(n) }; }) });
+        break;
+      }
+      case 'linked': for (const g of cxReverseItems(path) || []) blocks.push({ section: g.d.name }, { list: g.l.map(e => ({ runs: dxLink(customPath(e.id), e.name) })) }); break;
+      case 'tasks': blocks.push(...dxTasks(t => t.links.includes(path))); break;
+      case 'backlinks': blocks.push(...dxMentions(path)); break;
+    }
+  }
+  return { kind: d.singular || d.name, icon: d.icon, photo: hero ? dxPhoto(v[hero.id]) : null, props: [...props, dxAreas(path)], blocks, footer: 'CortexUI  ·  ' + d.name };
+}
+
+function dxPerson(o, path) {
+  const pairs = (l, pre) => dxPairs(l).map(({ x, label }) => dxProp(label || pre, pre === 'Phone' ? [{ t: x.value, href: 'tel:' + x.value.replace(/[^\d+*#]/g, '') }] : pre === 'Email' ? [{ t: x.value, href: 'mailto:' + x.value }] : dxR(x.handle || x.value)));
+  return {
+    kind: 'Person', icon: '👤', photo: dxPhoto(o.photo), footer: 'CortexUI  ·  People',
+    props: [dxProp('Nickname', o.nickname && dxR(o.nickname)), o.relationship && { label: 'Relationship', chips: [o.relationship] }, dxProp('Birthday', o.birthday && dxR(dxDate(o.birthday))),
+      ...(o.anniversaries || []).map(a => dxProp(a.label || 'Anniversary', dxR(dxDate(a.date)))), ...pairs(o.phones, 'Phone'), ...pairs(o.emails, 'Email'),
+      dxProp('Address', o.address && dxR(o.address)), ...(o.socials || []).filter(s => s.handle).map(s => dxProp(s.network || 'Social', dxR(s.handle))),
+      o.likes?.length && { label: 'Likes', chips: o.likes }, o.dislikes?.length && { label: 'Dislikes', chips: o.dislikes },
+      dxProp('Connections', o.connections?.length && dxJoin(o.connections.map(c => { const r = getIdx().res(c); return r ? dxLink(r, labelOf(r)) : dxR(c); }))), dxAreas(path)],
+    blocks: [...(o.howWeMet?.trim() ? [dxH('How we met'), ...dxMd(o.howWeMet)] : []), ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxTasks(t => t.people.includes(o.id)), ...dxMentions(path)]
+  };
+}
+function dxPlace(o, path) {
+  const pairs = (l, pre, href) => dxPairs(l).map(({ x, label }) => dxProp(label || pre, href ? [{ t: pre === 'Website' ? webLabel(x.value) : x.value, href: href(x.value) }] : dxR(x.value)));
+  return {
+    kind: 'Place', icon: '📍', photo: dxPhoto(o.photo), footer: 'CortexUI  ·  Places',
+    props: [o.category && { label: 'Category', chips: [o.category] }, dxProp('Address', o.address && dxR(o.address)), ...pairs(o.phones, 'Phone', v => 'tel:' + v.replace(/[^\d+*#]/g, '')),
+      ...pairs(o.emails, 'Email', v => 'mailto:' + v), ...pairs(o.websites, 'Website', v => webUrl(v) || v), dxProp('Hours', o.hours && dxR(o.hours)),
+      dxProp('People', o.people?.length && dxJoin(o.people.map(c => { const r = getIdx().res(c); return r ? dxLink(r, labelOf(r)) : dxR(c); }))), dxAreas(path)],
+    blocks: [...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxTasks(t => t.links.includes(path)), ...dxMentions(path)]
+  };
+}
+function dxLinkObj(o, path) {
+  const img = o.image && /^files\//.test(o.image) ? dxPhoto(o.image) : null;
+  return {
+    kind: 'Link', icon: '🔗', photo: img, footer: 'CortexUI  ·  Links',
+    props: [dxProp('Address', o.url && [{ t: webLabel(o.url), href: o.url }]), dxProp('Site', o.site && dxR(o.site)), o.tags?.length && { label: 'Tags', chips: o.tags }, dxAreas(path)],
+    blocks: [...(o.description ? [{ p: dxR(o.description) }] : []), ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxTasks(t => t.links.includes(path)), ...dxMentions(path)]
+  };
+}
+function dxRecipe(o, path) {
+  const ing = [], steps = [];
+  const lines = (l, ordered, out) => { let cur = null; for (const x of l || []) { if (x.h) { out.push(dxH(x.h, 3)); cur = null; continue; } if (!cur) { cur = { list: [], ordered }; out.push(cur); } cur.list.push({ runs: dxLine(x.t), check: ordered ? null : 'todo' }); } };
+  lines(o.ingredients, false, ing); lines(o.steps, true, steps);
+  const n = o.nutrition || {}, N = [['calories', 'Calories', 'kcal'], ['protein', 'Protein', 'g'], ['carbs', 'Carbs', 'g'], ['fat', 'Fat', 'g'], ['satFat', 'Saturated fat', 'g'], ['fiber', 'Fiber', 'g'], ['sugar', 'Sugar', 'g'], ['sodium', 'Sodium', 'mg'], ['cholesterol', 'Cholesterol', 'mg']].filter(([k]) => typeof n[k] === 'number');
+  const made = o.made || [];
+  return {
+    kind: 'Recipe', icon: '🍳', photo: dxPhoto(o.photo), footer: 'CortexUI  ·  Recipes',
+    props: [dxProp('Servings', o.servings && dxR(o.servings + (o.yieldText ? ` (${o.yieldText})` : ''))), dxProp('Time', [o.prep != null && 'Prep ' + dxMins(o.prep), o.cook != null && 'Cook ' + dxMins(o.cook), (o.total ?? (o.prep != null || o.cook != null ? (o.prep || 0) + (o.cook || 0) : null)) != null && 'Total ' + dxMins(o.total ?? (o.prep || 0) + (o.cook || 0))].filter(Boolean).join('  ·  ') && dxR([o.prep != null && 'Prep ' + dxMins(o.prep), o.cook != null && 'Cook ' + dxMins(o.cook), 'Total ' + dxMins(o.total ?? (o.prep || 0) + (o.cook || 0))].filter(Boolean).join('  ·  '))),
+      dxProp('Category', o.category && dxR(o.category)), dxProp('Cuisine', o.cuisine && dxR(o.cuisine)), o.tags?.length && { label: 'Tags', chips: o.tags },
+      o.rating ? { label: 'Rating', rating: o.rating, max: 5 } : null, dxProp('Source', o.url && [{ t: o.site || webLabel(o.url), href: o.url }]), dxProp('By', o.author && dxR(o.author)),
+      dxProp('Made', made.length && dxR(`${made.length === 1 ? 'Once' : made.length + ' times'}, last on ${dxDate(made[made.length - 1])}`)), dxAreas(path)],
+    blocks: [...(o.description ? [{ p: dxR(o.description) }] : []), ...(ing.length ? [dxH('Ingredients'), ...ing] : []), ...(steps.length ? [dxH('Steps'), ...steps] : []),
+      ...(N.length ? [dxH('Calories and macros'), { p: [{ t: n.basis === 'total' ? 'For the whole recipe' : 'Per serving', i: 1, c: '#6B7280' }] }, { table: { cols: N.map(x => x[1]), rows: [N.map(([k, , u]) => dxR(`${Math.round(n[k] * 10) / 10} ${u}`))] }, align: N.map(() => 'center') }] : []),
+      ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxMentions(path)]
+  };
+}
+function dxTracker(o, path) {
+  const log = o.log || {}, days = Object.keys(log).sort().reverse(), unit = o.unit ? ' ' + o.unit : '';
+  const fmt = v => (o.kind === 'check' ? (v ? 'Done' : '—') : o.kind === 'rating' ? '★'.repeat(Math.round(v)) : Math.round(v * 100) / 100 + unit);
+  const KIND = { check: 'Habit (done or not)', count: 'Count', amount: 'Amount', measure: 'Measurement', time: 'Time', rating: 'Rating' };
+  const total = Object.values(log).reduce((a, n) => a + n, 0);
+  return {
+    kind: 'Tracker', icon: o.icon || '📈', footer: 'CortexUI  ·  Trackers',
+    props: [{ label: 'Kind', chips: [KIND[o.kind] || o.kind] }, dxProp('Target', o.target != null && dxR(fmt(o.target) + (o.period && o.period !== 'all' ? ' a ' + o.period : ''))), dxProp('Started', o.start && dxR(dxDate(o.start))), dxProp('Due', o.due && dxR(dxDate(o.due))), dxAreas(path)],
+    blocks: [{ stats: [['Days logged', String(days.length)], ...(o.kind === 'check' || o.kind === 'rating' || o.kind === 'measure' ? [] : [['Total', fmt(total)]]), ['Streak', cxStreak(log, localDate()) + ' days'], ...(days.length ? [['Last', fmt(log[days[0]])]] : [])] },
+      ...(days.length ? [dxH('Log'), { table: { cols: ['Day', 'Value', 'Note'], rows: days.slice(0, 60).map(k => [dxR(dxDate(k)), dxR(fmt(log[k])), dxR(o.memo?.[k] || '')]) }, widths: [2800, 2000, 4560] }] : []),
+      ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxMentions(path)]
+  };
+}
+function dxList(o, path) {
+  const items = [...(o.items || [])].sort((a, b) => a.order - b.order), blocks = [];
+  const row = x => ({ check: x.done ? 'done' : 'todo', runs: [...dxR(x.text), ...(x.note ? [{ t: '  ' + x.note, i: 1, c: '#6B7280' }] : [])] });
+  for (const s of [{ id: '', name: '' }, ...(o.sections || [])]) {
+    const l = items.filter(x => !x.done && (x.sec || '') === s.id); if (!l.length) continue;
+    if (s.name) blocks.push(dxH(s.name)); blocks.push({ list: l.map(row) });
+  }
+  const done = items.filter(x => x.done); if (done.length) blocks.push(dxH('Completed'), { list: done.map(row) });
+  return { kind: 'List', icon: o.icon || '🛒', footer: 'CortexUI  ·  Lists', props: [dxProp('Items', dxR(`${items.length - done.length} to get, ${done.length} done`)), dxAreas(path)], blocks: [...blocks, ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxMentions(path)] };
+}
+function dxArea(o, path) {
+  const { g } = areaGroups(o.id), blocks = [];
+  const add = (label, l) => { if (l.length) blocks.push(dxH(label), { list: l.map(x => ({ runs: dxLink(x.p, labelOf(x.p, true)) })) }); };
+  add('Days', g.day); add('Pages', g.page); add('Atomic notes', g.atomic); for (const [k, label] of AREA_KINDS) add(label, g[k] || []);
+  for (const k of Object.keys(g)) if (!['day', 'page', 'atomic', ...AREA_KINDS.map(x => x[0])].includes(k)) add(k === 'custom' ? 'Entries' : k, g[k]);
+  return { kind: 'Area', icon: o.icon || '◎', footer: 'CortexUI  ·  Areas', props: o.archived ? [{ label: 'Status', chips: ['Archived'] }] : [], blocks: [...(o.description?.trim() ? dxMd(o.description) : []), ...blocks] };
+}
+function dxNote(p) {
+  const n = notes.get(p); if (!n) return null;
+  let blocks = dxMd(n.body), title = isDaily(p) ? dayOf(p).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : labelOf(p);
+  // The note's own # Title would say the name twice.
+  const first = blocks[0]; if (first?.h === 1 && first.runs.map(r => r.t || '').join('').trim().toLowerCase() === title.toLowerCase()) blocks = blocks.slice(1);
+  const dt = isDaily(p) ? dayTitle(p) : '', dir = !isDaily(p) && !isAtomic(p) ? dirOf(p) : '';
+  return {
+    kind: isDaily(p) ? 'Daily note' : isAtomic(p) ? 'Atomic note' : 'Page', icon: isDaily(p) ? '📅' : isAtomic(p) ? '✦' : '📄', title,
+    meta: [dt, dir && 'In ' + dir.replace(/\/$/, ''), n.mtime && 'Last edited ' + dxDay(n.mtime)].filter(Boolean).join('  ·  '),
+    props: [dxAreas(p)], blocks: [...blocks, ...(isDaily(p) ? [] : dxMentions(p))], footer: 'CortexUI  ·  ' + (isDaily(p) ? 'Daily notes' : isAtomic(p) ? 'Atomic notes' : 'Pages')
+  };
+}
+// The model for whatever is open, or null when it is a list or a settings page rather than one entry.
+function dxModel(p) {
+  if (!p) return null;
+  if (notes.has(p) && !p.startsWith('@')) return dxNote(p);
+  const r = objRef(p); if (!r?.o) return null;
+  const o = r.o, m = r.type === 'custom' ? (cxOf(o) ? dxCustom(o, cxOf(o), p) : null) : { person: dxPerson, place: dxPlace, link: dxLinkObj, recipe: dxRecipe, tracker: dxTracker, list: dxList, area: dxArea }[r.type]?.(o, p);
+  if (!m) return null;
+  return { ...m, title: o.name, meta: m.meta ?? [o.created && 'Created ' + dxDay(o.created), o.mtime && o.mtime !== o.created && 'last edited ' + dxDay(o.mtime)].filter(Boolean).join('  ·  ') };
+}
+async function exportDocx(p) {
+  if (typeof CortexDocx === 'undefined') return toast('The Word export did not load. Reload the page and try again.');
+  await flushAll();
+  const m = dxModel(p); if (!m) return toast('Open a note or an entry to export it.');
+  m.props = (m.props || []).filter(Boolean);
+  m.accent = (typeof CortexTheme !== 'undefined' && CortexTheme.saved()) || '#6eaaff';
+  m.linkFor = t => { const q = notes.has(t) || objRef(t) ? t : getIdx().res(t); return q ? dxUrl(q) : ''; };
+  toast('Making the Word file…');
+  try {
+    await CortexDocx.loadImages(m);
+    const bytes = CortexDocx.build(m);
+    const name = (m.title || 'Export').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Export';
+    const u = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+    const l = document.createElement('a'); l.href = u; l.download = name + '.docx'; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+    toast('Saved ' + name + '.docx');
+  } catch (e) { console.error(e); toast('Could not make the Word file: ' + (e.message || e)); }
+}
 
 // ---------- username and password ----------
 async function openAcct() {
