@@ -1,6 +1,9 @@
 FROM node:22-alpine
 WORKDIR /app
-COPY package.json server.js LICENSE THIRD_PARTY_NOTICES.md ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY server.js LICENSE THIRD_PARTY_NOTICES.md ./
+COPY ai ./ai
 COPY public ./public
 ENV NODE_ENV=production PORT=8080 DATA_DIR=/data
 RUN mkdir -p /data && chown node:node /data

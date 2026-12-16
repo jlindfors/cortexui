@@ -3,6 +3,20 @@
 // plus the files that are vendored as they are.
 'use strict';
 const fs = require('fs'), path = require('path');
+// The server's own dependencies (installed into the Docker image by npm ci --omit=dev), from package-lock.json.
+// Exported so it can also run on its own: node -e "console.log(require('./tools/third-party-notices.js').serverNotices().join('\\n'))"
+function serverNotices() {
+  const root = path.join(__dirname, '..'), lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
+  const out = ['## Server packages (installed into the Docker image)', ''];
+  for (const [k, v] of Object.entries(lock.packages || {}).filter(([k, v]) => k && !v.dev).sort()) {
+    const dir = path.join(root, k), lic = fs.existsSync(dir) && fs.readdirSync(dir).find(f => /^(licen[cs]e|copying)(\.|$)/i.test(f));
+    out.push(`### ${k.replace(/^.*node_modules\//, '')} ${v.version}`, '', `License: ${v.license || 'see below'}.`, '');
+    if (lic) out.push('```', fs.readFileSync(path.join(dir, lic), 'utf8').trim(), '```', '');
+  }
+  return out;
+}
+module.exports = { serverNotices };
+if (require.main !== module) return;
 const ED = path.join(__dirname, '..', 'editor'), NM = path.join(ED, 'node_modules');
 const pkgs = new Map(); // name -> [bundle names]
 for (const [meta, bundle] of [['.meta-editor.json', 'public/vendor/editor.js'], ['.meta-spell.json', 'public/vendor/spell-worker.js']]) {
@@ -29,5 +43,6 @@ for (const name of [...pkgs.keys()].sort()) {
   if (lic) out.push('```', fs.readFileSync(path.join(dir, lic), 'utf8').trim(), '```', '');
   else { console.error('No license file in ' + name); process.exitCode = 1; }
 }
+out.push(...serverNotices());
 fs.writeFileSync(path.join(__dirname, '..', 'THIRD_PARTY_NOTICES.md'), out.join('\n'));
 console.log(`THIRD_PARTY_NOTICES.md: ${pkgs.size} bundled packages`);

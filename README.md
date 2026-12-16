@@ -11,6 +11,7 @@ A self-hosted journal and notebook. Every day gets a note, and everything you wr
 - **Tasks** gathered from every note, with due dates, priorities and saved views
 - **Backlinks, tags, highlights, areas and favorites**
 - **Workspaces**, tabs and split view
+- **AI connector (MCP)** for Claude and other AI apps, with tokens, tool switches, approvals, a test console and an activity log
 - **Installs as an app** on desktop and phone, with its own offline spell checker and thesaurus
 
 ## Install

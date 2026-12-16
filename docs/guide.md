@@ -154,6 +154,45 @@ On the **Tasks** page:
 
 On a Mac, use ⌘ in place of Ctrl.
 
+## AI and connected apps
+
+**Settings → AI** connects CortexUI to AI. Everything below uses one set of tools, so a tool added later shows up in every place at once.
+
+### Connect apps over MCP
+
+CortexUI is an MCP server at `https://<your server>/mcp`. Apps such as Claude Code and Claude Desktop can search your notes, read entries, add to today's note, create entries and add to lists.
+
+1. In **Settings → AI → Connect apps**, make a token for each app. **Read only** tokens can search and read; **Read and write** tokens can also add things. The token is shown once; CortexUI keeps only a fingerprint.
+2. Add it to the app. Claude Code:
+
+   ```sh
+   claude mcp add --transport http cortexui https://<your server>/mcp --header "Authorization: Bearer cxu_…"
+   ```
+
+   Apps that take a JSON config can use the `mcp-remote` bridge; the page shows a ready-made snippet.
+
+The connector speaks MCP 2026-07-28 and the older 2024-11-05 to 2025-11-25 versions. Tokens work only at `/mcp`, never for the rest of CortexUI, and revoking one cuts that app off at once. Put CortexUI behind HTTPS before connecting apps from outside your network.
+
+### Tools
+
+| Tool | Does |
+| --- | --- |
+| `search` | Finds notes and objects by words (or lists the most recent of one type) |
+| `read_entry` | Reads one note or object in full, by path, id or name |
+| `get_daily_note` | Today's daily note, or another day's |
+| `append_to_daily_note` | Adds Markdown to the end of a day's note |
+| `list_object_types` | The built-in and custom object types, their properties, and the lists |
+| `create_entry` | Makes a page or an object of any type, custom objects included |
+| `add_to_list` | Adds items to a list, under a heading if given |
+
+No tool deletes or overwrites anything. Each tool can be switched off. **Ask me first** holds every change until you approve it on the same page (requests expire after 7 days).
+
+### Model, test console and activity
+
+- **Connection** picks the model for the chat: Anthropic (an API key, or `CORTEXUI_ANTHROPIC_API_KEY` on the server; Claude Opus 5.5 by default) or Ollama on your own server (`CORTEXUI_OLLAMA_URL` sets a default address). The key stays on the server. The time zone decides what "today" means for the daily note tools.
+- **Test console** runs any tool with your arguments and shows the raw result; write tools can be dry-run. **Chat test** talks to your model with the same tools and shows every tool call.
+- **Activity** lists every tool call (from apps, the chat and the console) with its arguments, result and time.
+
 ## API
 
 All routes take an optional `?ws=<workspace id>`. Without it they use the first workspace.
@@ -177,6 +216,8 @@ All routes take an optional `?ws=<workspace id>`. Without it they use the first 
 | `POST /api/login`, `POST /api/logout` | `{ user, password, remember }` signs a browser in (sets the session cookie); logout ends it. No sign-in needed |
 | `GET/PUT /api/settings` | App-wide settings: `{ accent: "#rrggbb" }` is the theme color (`null` goes back to the default). `GET /api/theme` gives the color without signing in, for the sign-in page |
 | `GET /api/activity?from=&to=` | What was saved between two times (milliseconds, at most 3 days apart): `[{ kind: note\|obj\|file, ref, first, last }]` |
+| `GET/PUT /api/ai…` | Settings → AI: `GET /api/ai`, `PUT /api/ai/settings`, `POST /api/ai/check`, `GET/POST/DELETE /api/ai/tokens`, `GET /api/ai/audit`, `GET/POST /api/ai/pending`, `POST /api/ai/run` (`{ tool, args, dry }`), `POST /api/ai/chat` |
+| `POST /mcp` | The MCP connector. Needs an API token (`Authorization: Bearer cxu_…`), not the password |
 | `GET /api/events` | Server-sent events when something changes |
 | `GET /files/<path>` | A stored file |
 | `GET /healthz` | Health check, no sign-in needed |

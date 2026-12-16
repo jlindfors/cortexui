@@ -25,6 +25,7 @@ jobs:
       - name: Check the server and browser scripts parse
         run: |
           node --check server.js
+          for f in ai/*.js; do node --check "$f"; done
           for f in public/*.js; do node --check "$f"; done
 
       - uses: docker/setup-qemu-action@v3

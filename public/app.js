@@ -1478,7 +1478,7 @@ let WS = new URLSearchParams(location.search).get('ws') || LS.get('cortexui.ws',
 const K = k => k + '.' + WS;
 // What a tab path points at, and what to call it.
 function exists(p) {
-  if (p === '@settings') return true;
+  if (p === '@settings' || p === '@ai') return true;
   if (p === '@people' || p === '@places' || p === '@links' || p === '@pages' || p === '@files' || p === '@daily' || isNewObj(p) || p === '@tasks' || p === '@trackers' || p === '@lists' || p === '@recipes' || p === '@areas' || p === '@atomics' || p === '@highlights' || p === '@favorites') return true;
   if (areaId(p)) return areas.has(areaId(p));
   if (customId(p)) return customs.has(customId(p));
@@ -1494,6 +1494,7 @@ function exists(p) {
 }
 function labelOf(p, long) {
   if (p === '@settings') return 'Settings';
+  if (p === '@ai') return 'AI';
   if (p === '@people') return 'People';
   if (p === '@tasks') return 'Tasks';
   if (p === '@places') return 'Places';
@@ -2207,8 +2208,8 @@ function showHeader() {
   const page = cur && !isObj(cur) && !isDaily(cur);
   titleEl.disabled = !page;
   if (document.activeElement !== titleEl) titleEl.value = cur ? labelOf(cur, true) : '';
-  $('#crumb').textContent = !cur ? '' : cur === '@settings' ? 'CortexUI' : defEditId(cur) || cur === '@objdef/new' ? 'Settings / Objects' : isDaily(cur) ? 'Journal' : personId(cur) || cur === '@person/new' ? 'People' : placeId(cur) || cur === '@place/new' ? 'Places' : linkId(cur) || cur === '@link/new' ? 'Links' : trackerId(cur) ? 'Trackers' : listId(cur) ? 'Lists' : areaId(cur) ? 'Areas' : isAtomic(cur) ? 'Atomic notes' : isObj(cur) ? 'Objects' : ['Pages', ...dirOf(cur).split('/').filter(Boolean)].join(' / ');
-  $('#setBtn')?.classList.toggle('on', cur === '@settings');
+  $('#crumb').textContent = !cur ? '' : cur === '@settings' ? 'CortexUI' : cur === '@ai' ? 'Settings' : defEditId(cur) || cur === '@objdef/new' ? 'Settings / Objects' : isDaily(cur) ? 'Journal' : personId(cur) || cur === '@person/new' ? 'People' : placeId(cur) || cur === '@place/new' ? 'Places' : linkId(cur) || cur === '@link/new' ? 'Links' : trackerId(cur) ? 'Trackers' : listId(cur) ? 'Lists' : areaId(cur) ? 'Areas' : isAtomic(cur) ? 'Atomic notes' : isObj(cur) ? 'Objects' : ['Pages', ...dirOf(cur).split('/').filter(Boolean)].join(' / ');
+  $('#setBtn')?.classList.toggle('on', cur === '@settings' || cur === '@ai');
   $('#modes').style.visibility = cur && !isObj(cur) ? '' : 'hidden';
   document.title = cur ? labelOf(cur) + ' · CortexUI' : 'CortexUI';
 }
@@ -2518,7 +2519,7 @@ function linkRefCard(p, me, { title, icon = '' } = {}) {
 function renderMargin() {
   renderTrackerPanel(); renderCxLogPanel(); renderHlMargin(); renderPropPanel();
   const n = notes.get(cur);
-  if (!n || view !== 'note') { for (const id of ['#back', '#ment', '#out', '#outline']) $(id).innerHTML = cur === '@settings' ? '<p class="nil">Settings apply to the whole app; objects belong to this workspace.</p>' : cur === '@tasks' ? '<p class="nil">Tasks are gathered from every note in this workspace.</p>' : cur === '@pages' ? '<p class="nil">Open a page to see its connections.</p>' : cur === '@daily' ? '<p class="nil">Open a day to see its connections.</p>' : cur === '@trackers' || trackerId(cur) ? '<p class="nil">Open a daily note to log trackers from this panel.</p>' : cur === '@lists' || listId(cur) ? '<p class="nil">Notes that mention a list are on its page.</p>' : defEditId(cur) || cur === '@objdef/new' ? '<p class="nil">Set up how this object works on the left.</p>' : customId(cur) || cxListId(cur) ? '<p class="nil">Notes that mention an entry are on its page, under Mentioned in.</p>' : isObj(cur) ? '<p class="nil">For people, places, links and recipes, the notes that mention them are on their page.</p>' : '<p class="nil">Open a note to see its connections.</p>'; $('#bc').textContent = $('#mc').textContent = ''; $('#blc').textContent = '0'; return; }
+  if (!n || view !== 'note') { for (const id of ['#back', '#ment', '#out', '#outline']) $(id).innerHTML = cur === '@settings' ? '<p class="nil">Settings apply to the whole app; objects belong to this workspace.</p>' : cur === '@ai' ? '<p class="nil">AI settings apply to the whole app. The test console works in this workspace.</p>' : cur === '@tasks' ? '<p class="nil">Tasks are gathered from every note in this workspace.</p>' : cur === '@pages' ? '<p class="nil">Open a page to see its connections.</p>' : cur === '@daily' ? '<p class="nil">Open a day to see its connections.</p>' : cur === '@trackers' || trackerId(cur) ? '<p class="nil">Open a daily note to log trackers from this panel.</p>' : cur === '@lists' || listId(cur) ? '<p class="nil">Notes that mention a list are on its page.</p>' : defEditId(cur) || cur === '@objdef/new' ? '<p class="nil">Set up how this object works on the left.</p>' : customId(cur) || cxListId(cur) ? '<p class="nil">Notes that mention an entry are on its page, under Mentioned in.</p>' : isObj(cur) ? '<p class="nil">For people, places, links and recipes, the notes that mention them are on their page.</p>' : '<p class="nil">Open a note to see its connections.</p>'; $('#bc').textContent = $('#mc').textContent = ''; $('#blc').textContent = '0'; return; }
   const I = getIdx();
   const back = [...(I.back.get(cur) || [])].filter(p => p !== cur).sort(cmp);
   $('#bc').textContent = back.length || ''; $('#blc').textContent = back.length;
@@ -3518,7 +3519,7 @@ function comingUp(limit = 8) {
 }
 
 function renderObject(Q) { if (Q.active === '@highlights') renderHighlights(Q); else renderObject0(Q); addCxReverse(Q); addObjHighlights(Q); injectAreaBar(Q); addCardStars(Q); blApply(Q); afInject(Q); }
-function renderObject0(Q) { if (Q.active === '@settings') return renderSettings(Q); if (cxRender(Q)) return; if (Q.active === '@favorites') renderFavorites(Q); else if (Q.active === '@areas') renderAreas(Q); else if (areaId(Q.active)) renderArea(Q); else if (Q.active === '@atomics') renderAtomics(Q); else if (Q.active === '@tasks') renderTasks(Q); else if (Q.active === '@people') renderPeople(Q); else if (Q.active === '@places') renderPlaces(Q); else if (Q.active === '@pages') renderPages(Q); else if (Q.active === '@daily') renderDaily(Q); else if (Q.active === '@links') renderLinks(Q); else if (Q.active === '@files') renderFiles(Q); else if (Q.active === '@trackers') renderTrackers(Q); else if (Q.active === '@lists') renderLists(Q); else if (listId(Q.active)) renderList(Q); else if (Q.active === '@recipes') renderRecipes(Q); else if (recipeId(Q.active)) renderRecipe(Q); else if (trackerId(Q.active)) renderTracker(Q); else if (linkId(Q.active) || Q.active === '@link/new') renderLink(Q); else if (placeId(Q.active) || Q.active === '@place/new') renderPlace(Q); else renderPerson(Q); }
+function renderObject0(Q) { if (Q.active === '@settings') return renderSettings(Q); if (Q.active === '@ai') return renderAI(Q); if (cxRender(Q)) return; if (Q.active === '@favorites') renderFavorites(Q); else if (Q.active === '@areas') renderAreas(Q); else if (areaId(Q.active)) renderArea(Q); else if (Q.active === '@atomics') renderAtomics(Q); else if (Q.active === '@tasks') renderTasks(Q); else if (Q.active === '@people') renderPeople(Q); else if (Q.active === '@places') renderPlaces(Q); else if (Q.active === '@pages') renderPages(Q); else if (Q.active === '@daily') renderDaily(Q); else if (Q.active === '@links') renderLinks(Q); else if (Q.active === '@files') renderFiles(Q); else if (Q.active === '@trackers') renderTrackers(Q); else if (Q.active === '@lists') renderLists(Q); else if (listId(Q.active)) renderList(Q); else if (Q.active === '@recipes') renderRecipes(Q); else if (recipeId(Q.active)) renderRecipe(Q); else if (trackerId(Q.active)) renderTracker(Q); else if (linkId(Q.active) || Q.active === '@link/new') renderLink(Q); else if (placeId(Q.active) || Q.active === '@place/new') renderPlace(Q); else renderPerson(Q); }
 function renderPeople(Q) {
   const list = [...people.values()].sort((a, b) => cmp(a.name, b.name)), soon = comingUp();
   const card = o => {
@@ -8498,6 +8499,12 @@ async function cxSetHidden(d, hide) {
 }
 // The built-in objects whose pages can be rearranged, with where to find one to arrange.
 const ST_ARRANGE = [['person', 'People', 'i-person', () => people, personPath], ['place', 'Places', 'i-place', () => places, placePath], ['link', 'Links', 'i-link', () => links, linkPath], ['tracker', 'Trackers', 'i-track', () => trackers, trackerPath], ['recipe', 'Recipes', 'i-recipe', () => recipes, recipePath], ['area', 'Areas', 'i-area', () => areas, areaPath]];
+// Settings → AI lives in public/ai.js (CortexAI): connection, API tokens for the MCP connector, tools and approvals,
+// the test console and the activity log. It draws itself once and keeps its own state while open.
+function renderAI(Q) {
+  if (api?.kind !== 'server' || typeof CortexAI === 'undefined') { Q.obj.innerHTML = '<div class="stpage"><p class="nil">AI works when CortexUI runs on your server.</p></div>'; return; }
+  CortexAI.render(Q.obj, { esc, toast, U, J, ws: () => WS, open });
+}
 function renderSettings(Q) {
   const accent = (appSet.accent || CortexTheme.DEFAULT).toLowerCase();
   const sw = (name, c) => `<button class="stsw${c === accent ? ' on' : ''}" data-st="accent" data-c="${c}" style="--sc:${c}" title="${esc(name)}" aria-label="${esc(name)}" aria-pressed="${c === accent}"></button>`;
@@ -8510,7 +8517,7 @@ function renderSettings(Q) {
   const server = api?.kind === 'server';
   Q.obj.innerHTML = `<div class="stpage">
   <div class="ohead"><span class="sthi"><svg><use href="#i-gear"/></svg></span><div class="otitle"><h1>Settings</h1><p class="sub">Customize how CortexUI looks and works.</p></div></div>
-  <nav class="stnav" aria-label="Settings sections"><button data-st="go" data-k="look">Appearance</button><button data-st="go" data-k="obj">Objects</button><button data-st="go" data-k="acct">Account</button><button data-st="go" data-k="app">Workspace and app</button></nav>
+  <nav class="stnav" aria-label="Settings sections"><button data-st="go" data-k="look">Appearance</button><button data-st="go" data-k="obj">Objects</button><button data-st="go" data-k="ai">AI</button><button data-st="go" data-k="acct">Account</button><button data-st="go" data-k="app">Workspace and app</button></nav>
   <section class="stsec" data-k="look"><h2>Appearance</h2>
     <div class="stlbl head"><b>Theme color</b><small>Links, buttons, the calendar and the tint of the sidebar all follow it. It applies on every device you sign in from.</small></div>
     <div class="stpal" role="group" aria-label="Theme colors">${CortexTheme.PALETTE.map(([n, c]) => sw(n, c)).join('')}</div>
@@ -8536,6 +8543,9 @@ function renderSettings(Q) {
     <div class="stlbl head"><b>Built-in objects</b><small>Move or hide the sections on these pages. It changes every page of that kind.</small></div>
     <div class="strows">${builtRows}</div>
   </section>
+  ${server ? `<section class="stsec" data-k="ai"><h2>AI</h2>
+    <div class="strow"><div class="stlbl"><b>AI and connected apps</b><small>Connect Claude or a model on your own server, make tokens for apps such as Claude Desktop and Claude Code, choose what AI may change, try it in the test console and see everything it did.</small></div><button class="stbtn" data-st="ai">Open</button></div>
+  </section>` : ''}
   <section class="stsec" data-k="acct"><h2>Account</h2>
     ${!server ? '<p class="nil">Signing in applies when CortexUI runs on your server.</p>'
       : a.auth ? `<div class="strow"><div class="stlbl"><b>Signed in as ${esc(a.user || '')}</b><small>Change your username or password. Other browsers and devices are signed out when you do.</small></div><button class="stbtn" data-st="acct">Change…</button></div>
@@ -8566,6 +8576,7 @@ document.addEventListener('click', e => {
     open(r[4](first.id)); blStart(P); return;
   }
   if (a === 'blreset') { delete blPrefs[b.dataset.t]; saveBl(); return paintPane(P); }
+  if (a === 'ai') return open('@ai');
   if (a === 'acct') return openAcct();
   if (a === 'out') return signOut();
   if (a === 'spell') return openSpelling();
