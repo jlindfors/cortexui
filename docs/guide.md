@@ -160,7 +160,17 @@ On a Mac, use ⌘ in place of Ctrl.
 
 ### Connect apps over MCP
 
-CortexUI is an MCP server at `https://<your server>/mcp`. Apps such as Claude Code and Claude Desktop can search your notes, read entries, add to today's note, create entries and add to lists.
+CortexUI is an MCP server at `https://<your server>/mcp`. Claude, ChatGPT, Claude Code and other MCP apps can search your notes, read entries, add to today's note, create entries and add to lists.
+
+**Claude or ChatGPT (sign in, no token).** This works with a Claude or ChatGPT subscription; no API key is needed. CortexUI must be reachable from the internet over HTTPS.
+
+1. In Claude: **Settings → Connectors → Add custom connector**, with `https://<your server>/mcp` as the URL. In ChatGPT: turn on Developer mode, then add a custom MCP server with that URL and **OAuth**.
+2. The app opens a CortexUI page. Sign in, choose **Read only** or **Read and write** (and the workspace), and click **Allow**.
+3. **Settings → AI → Connected apps** lists every app you allowed; **Disconnect** signs it out at once.
+
+CortexUI does the sign-in itself (OAuth 2.1 with PKCE, protected resource and authorization server metadata, Client ID Metadata Documents and dynamic client registration, rotating refresh tokens). If your reverse proxy does not pass the original host and `X-Forwarded-Proto`, set the public address in Settings → AI (or `CORTEXUI_PUBLIC_URL`).
+
+**API tokens (scripts and apps that can't sign in).**
 
 1. In **Settings → AI → Connect apps**, make a token for each app. **Read only** tokens can search and read; **Read and write** tokens can also add things. The token is shown once; CortexUI keeps only a fingerprint.
 2. Add it to the app. Claude Code:
@@ -171,7 +181,7 @@ CortexUI is an MCP server at `https://<your server>/mcp`. Apps such as Claude Co
 
    Apps that take a JSON config can use the `mcp-remote` bridge; the page shows a ready-made snippet.
 
-The connector speaks MCP 2026-07-28 and the older 2024-11-05 to 2025-11-25 versions. Tokens work only at `/mcp`, never for the rest of CortexUI, and revoking one cuts that app off at once. Put CortexUI behind HTTPS before connecting apps from outside your network.
+The connector speaks MCP 2026-07-28 and the older 2024-11-05 to 2025-11-25 versions. Tokens and sign-ins work only at `/mcp`, never for the rest of CortexUI.
 
 ### Tools
 
@@ -189,7 +199,7 @@ No tool deletes or overwrites anything. Each tool can be switched off. **Ask me 
 
 ### Model, test console and activity
 
-- **Connection** picks the model for the chat: Anthropic (an API key, or `CORTEXUI_ANTHROPIC_API_KEY` on the server; Claude Opus 5.5 by default) or Ollama on your own server (`CORTEXUI_OLLAMA_URL` sets a default address). The key stays on the server. The time zone decides what "today" means for the daily note tools.
+- **Connection** picks the model for the chat: Anthropic (an API key, or `CORTEXUI_ANTHROPIC_API_KEY` on the server; Claude Opus 5.5 by default), OpenAI (an API key, or `CORTEXUI_OPENAI_API_KEY`; GPT-6.3 Astra by default; the address can point at any OpenAI-style server such as LM Studio or OpenRouter) or Ollama on your own server (`CORTEXUI_OLLAMA_URL` sets a default address). The key stays on the server. The time zone decides what "today" means for the daily note tools.
 - **Test console** runs any tool with your arguments and shows the raw result; write tools can be dry-run. **Chat test** talks to your model with the same tools and shows every tool call.
 - **Activity** lists every tool call (from apps, the chat and the console) with its arguments, result and time.
 

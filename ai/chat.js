@@ -3,7 +3,8 @@
 // runs them (with the same switches, approval rule and audit log as the MCP connector), and the results go back until
 // the model answers. Used by the chat test in Settings → AI now, and by the chatbot, voice mode and automations later.
 //
-// Providers: Anthropic (Claude, through the official SDK) and Ollama (a local model server, over its HTTP API).
+// Providers: Anthropic (Claude, through the official SDK), OpenAI (ChatGPT models, or any server with an OpenAI-style
+// Chat Completions API, over HTTP) and Ollama (a local model server, over its HTTP API).
 const Anthropic = require('@anthropic-ai/sdk');
 
 const MAX_ROUNDS = 10;
@@ -11,6 +12,8 @@ const RESULT_MAX = 60000; // characters of one tool result sent back to the mode
 // Models that accept the server-side refusal fallback (a declined request is retried on another model).
 const FALLBACK_MODELS = new Set(['claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5']);
 const DEFAULT_MODEL = 'claude-opus-5-5';
+const OPENAI_MODEL = 'gpt-6.3-astra';
+const OPENAI_URL = 'https://api.openai.com/v1';
 
 function systemPrompt(day, tz) {
   return [
@@ -73,6 +76,48 @@ module.exports = function makeChat({ tools }) {
     return { reply, steps, history: messages, stop, usage, model };
   }
 
+  // OpenAI's Chat Completions API. It also fits other OpenAI-style servers (LM Studio, vLLM, OpenRouter…) through the
+  // address setting. History stays on our side, so nothing is stored at OpenAI between messages.
+  async function openai(cfg, history, message, opts) {
+    const { call } = opts;
+    if (!cfg.openaiKey) throw Object.assign(new Error('Add an OpenAI API key first (Connection).'), { code: 400 });
+    const base = String(cfg.openaiUrl || OPENAI_URL).replace(/\/+$/, ''), model = cfg.openaiModel || OPENAI_MODEL;
+    const defs = tools().map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input } }));
+    const messages = [...(history.length ? history : [{ role: 'system', content: opts.system }]), { role: 'user', content: message }];
+    const steps = [], usage = { input: 0, output: 0 };
+    let reply = '', stop = '';
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      let r;
+      try { r = await fetch(base + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.openaiKey }, body: JSON.stringify({ model, messages, tools: defs, max_completion_tokens: 16000 }), signal: AbortSignal.timeout(300000) }); }
+      catch { throw Object.assign(new Error(`Could not reach OpenAI at ${base}.`), { code: 502 }); }
+      if (!r.ok) throw Object.assign(new Error(await openaiError(r, model)), { code: 502 });
+      const res = await r.json(), ch = (res.choices || [])[0] || {}, m = ch.message || {};
+      usage.input += res.usage?.prompt_tokens || 0; usage.output += res.usage?.completion_tokens || 0;
+      const calls = Array.isArray(m.tool_calls) ? m.tool_calls.filter(c => c.type === 'function' || c.function) : [];
+      messages.push({ role: 'assistant', content: m.content || null, ...(calls.length ? { tool_calls: calls } : {}) });
+      if (typeof m.content === 'string' && m.content.trim()) reply = m.content.trim();
+      if (m.refusal) reply = m.refusal;
+      stop = ch.finish_reason || 'stop';
+      if (!calls.length) break;
+      for (const c of calls) {
+        const name = c.function?.name; let args = {};
+        try { args = JSON.parse(c.function?.arguments || '{}') || {}; } catch { args = null; }
+        const x = args === null ? { ok: false, status: 'error', text: JSON.stringify({ error: 'The tool arguments were not valid JSON.' }) } : await call(name, args);
+        steps.push({ tool: name, args, ok: x.ok, status: x.status, result: x.data ?? x.text });
+        messages.push({ role: 'tool', tool_call_id: c.id, content: clip(x.text) });
+      }
+      if (round === MAX_ROUNDS - 1) reply = (reply ? reply + '\n\n' : '') + '(Stopped after too many tool calls.)';
+    }
+    return { reply, steps, history: messages, stop, usage, model };
+  }
+  async function openaiError(r, model) {
+    let msg = ''; try { const j = await r.json(); msg = j?.error?.message || ''; } catch {}
+    if (r.status === 401) return 'OpenAI did not accept the API key.';
+    if (r.status === 404) return `OpenAI does not know the model "${model}"${msg ? ': ' + msg : ''}.`;
+    if (r.status === 429) return 'OpenAI says to slow down or add credit (' + (msg || 'rate limit') + ').';
+    return `OpenAI error ${r.status}${msg ? ': ' + msg : ''}`;
+  }
+
   async function ollama(cfg, history, message, opts) {
     const { call } = opts;
     const base = String(cfg.ollamaUrl || '').replace(/\/+$/, '');
@@ -116,6 +161,15 @@ module.exports = function makeChat({ tools }) {
       if (cfg.ollamaModel && !names.some(n => n === cfg.ollamaModel || n === cfg.ollamaModel + ':latest')) return { ok: false, message: `Ollama is running but has no model "${cfg.ollamaModel}".`, models: names };
       return { ok: true, message: `Ollama is running${cfg.ollamaModel ? ` and has ${cfg.ollamaModel}` : ''}.`, models: names };
     }
+    if (cfg.provider === 'openai') {
+      if (!cfg.openaiKey) return { ok: false, message: 'Add an OpenAI API key first.' };
+      const base = String(cfg.openaiUrl || OPENAI_URL).replace(/\/+$/, ''), model = cfg.openaiModel || OPENAI_MODEL;
+      let r; try { r = await fetch(base + '/models', { headers: { authorization: 'Bearer ' + cfg.openaiKey }, signal: AbortSignal.timeout(15000) }); } catch { return { ok: false, message: `Could not reach OpenAI at ${base}.` }; }
+      if (!r.ok) return { ok: false, message: await openaiError(r, model) };
+      const ids = ((await r.json()).data || []).map(m => m.id).filter(Boolean).sort();
+      if (!ids.includes(model)) return { ok: false, message: `The key works, but this account has no model "${model}".`, models: ids };
+      return { ok: true, message: `Connected. ${model} is ready.`, models: ids };
+    }
     if (!cfg.key) return { ok: false, message: 'Add an Anthropic API key first.' };
     const client = new Anthropic({ apiKey: cfg.key, timeout: 15000, maxRetries: 1 });
     const model = cfg.model || DEFAULT_MODEL;
@@ -130,7 +184,9 @@ module.exports = function makeChat({ tools }) {
 
   async function run(cfg, { history = [], message, day, tz, call }) {
     const opts = { system: systemPrompt(day, tz), call };
-    return cfg.provider === 'ollama' ? ollama(cfg, history, message, opts) : anthropic(cfg, history, message, opts);
+    if (cfg.provider === 'ollama') return ollama(cfg, history, message, opts);
+    if (cfg.provider === 'openai') return openai(cfg, history, message, opts);
+    return anthropic(cfg, history, message, opts);
   }
-  return { run, check, DEFAULT_MODEL };
+  return { run, check, DEFAULT_MODEL, OPENAI_MODEL, OPENAI_URL };
 };

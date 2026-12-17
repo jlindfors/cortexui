@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const makeTools = require('./tools');
 const makeMcp = require('./mcp');
 const makeChat = require('./chat');
+const makeOAuth = require('./oauth');
 
 const SOURCES = { mcp: 'Connector (MCP)', console: 'Test console', chat: 'Chat test' };
 const AUDIT_KEEP = 20000;
@@ -75,35 +76,59 @@ module.exports = function makeAI(S) {
   };
   const sha = v => crypto.createHash('sha256').update(v).digest('hex');
   const T = makeTools(S);
+  // Sign-in for AI apps (Claude, ChatGPT…), so they connect without a pasted token.
+  const OA = makeOAuth({ REG, send, readBody: S.readBody, space: S.space, firstSpaceId: S.firstSpaceId, workspaces: S.workspaces, wsNameOf: S.wsNameOf, publicUrl: () => settings().publicUrl, loginWait: S.loginWait, loginMiss: S.loginMiss });
 
   // ---------- settings (kept app-wide, in the registry database; the key never goes back to the page) ----------
   const envKey = () => S.env('ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY || '';
+  const envOpenai = () => S.env('OPENAI_API_KEY') || process.env.OPENAI_API_KEY || '';
   function settings() {
     let v = {}; try { v = JSON.parse(S.REG_META.get('ai')?.value || '{}') || {}; } catch {}
     return {
-      provider: v.provider === 'ollama' ? 'ollama' : 'anthropic',
+      provider: ['ollama', 'openai'].includes(v.provider) ? v.provider : 'anthropic',
       model: typeof v.model === 'string' && v.model ? v.model : '',
       key: typeof v.key === 'string' ? v.key : '',
       ollamaUrl: typeof v.ollamaUrl === 'string' ? v.ollamaUrl : (S.env('OLLAMA_URL') || ''),
       ollamaModel: typeof v.ollamaModel === 'string' ? v.ollamaModel : '',
+      openaiKey: typeof v.openaiKey === 'string' ? v.openaiKey : '',
+      openaiUrl: typeof v.openaiUrl === 'string' ? v.openaiUrl : '',
+      openaiModel: typeof v.openaiModel === 'string' ? v.openaiModel : '',
+      publicUrl: typeof v.publicUrl === 'string' ? v.publicUrl : (S.env('PUBLIC_URL') || ''),
       approval: v.approval === 'writes' ? 'writes' : 'none',
       timezone: typeof v.timezone === 'string' && v.timezone ? v.timezone : (process.env.TZ || 'UTC'),
       tools: v.tools && typeof v.tools === 'object' ? v.tools : {}
     };
   }
-  const providerCfg = s => ({ ...s, key: s.key || envKey(), model: s.model || chat.DEFAULT_MODEL });
+  const providerCfg = s => ({ ...s, key: s.key || envKey(), model: s.model || chat.DEFAULT_MODEL, openaiKey: s.openaiKey || envOpenai(), openaiModel: s.openaiModel || chat.OPENAI_MODEL });
   function publicSettings() {
-    const s = settings(), k = s.key || envKey();
-    const { key, ...rest } = s;
-    return { ...rest, model: s.model || chat.DEFAULT_MODEL, keySet: !!k, keyHint: k ? '…' + k.slice(-4) : '', keyFromEnv: !s.key && !!envKey() };
+    const s = settings(), k = s.key || envKey(), ok = s.openaiKey || envOpenai();
+    const { key, openaiKey, ...rest } = s;
+    return {
+      ...rest, model: s.model || chat.DEFAULT_MODEL, keySet: !!k, keyHint: k ? '…' + k.slice(-4) : '', keyFromEnv: !s.key && !!envKey(),
+      openaiModel: s.openaiModel || chat.OPENAI_MODEL, openaiDefaultUrl: chat.OPENAI_URL,
+      openaiKeySet: !!ok, openaiKeyHint: ok ? '…' + ok.slice(-4) : '', openaiKeyFromEnv: !s.openaiKey && !!envOpenai()
+    };
   }
   const validTz = tz => { try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; } };
   function saveSettings(patch) {
     const s = settings(), b = patch && typeof patch === 'object' ? patch : {};
-    if (b.provider === 'anthropic' || b.provider === 'ollama') s.provider = b.provider;
+    if (['anthropic', 'ollama', 'openai'].includes(b.provider)) s.provider = b.provider;
     if (typeof b.model === 'string') { const m = b.model.trim(); if (m && !MODEL_RE.test(m)) throw Object.assign(new Error('That model name has characters a model name cannot have.'), { code: 400 }); s.model = m; }
     if (typeof b.key === 'string' && b.key.trim()) { const k = b.key.trim(); if (k.length > 300 || /\s/.test(k)) throw Object.assign(new Error('That does not look like an API key.'), { code: 400 }); s.key = k; }
     if (b.key === null) s.key = '';
+    if (typeof b.openaiKey === 'string' && b.openaiKey.trim()) { const k = b.openaiKey.trim(); if (k.length > 400 || /\s/.test(k)) throw Object.assign(new Error('That does not look like an API key.'), { code: 400 }); s.openaiKey = k; }
+    if (b.openaiKey === null) s.openaiKey = '';
+    if (typeof b.openaiModel === 'string') { const m = b.openaiModel.trim(); if (m && !MODEL_RE.test(m)) throw Object.assign(new Error('That model name has characters a model name cannot have.'), { code: 400 }); s.openaiModel = m; }
+    if (typeof b.openaiUrl === 'string') {
+      const u = b.openaiUrl.trim().replace(/\/+$/, '');
+      if (u) { let x; try { x = new URL(u); } catch {} if (!x || !/^https?:$/.test(x.protocol)) throw Object.assign(new Error('Give the address as https://host/v1.'), { code: 400 }); }
+      s.openaiUrl = u === chat.OPENAI_URL ? '' : u;
+    }
+    if (typeof b.publicUrl === 'string') {
+      const u = b.publicUrl.trim().replace(/\/+$/, '');
+      if (u) { let x; try { x = new URL(u); } catch {} if (!x || x.protocol !== 'https:' || (x.pathname !== '/' && x.pathname !== '') || x.search || x.hash) throw Object.assign(new Error('Give the public address as https://your.domain (no path).'), { code: 400 }); }
+      s.publicUrl = u ? new URL(u).origin : '';
+    }
     if (typeof b.ollamaUrl === 'string') {
       const u = b.ollamaUrl.trim().replace(/\/+$/, '');
       if (u) { let x; try { x = new URL(u); } catch {} if (!x || !/^https?:$/.test(x.protocol)) throw Object.assign(new Error('Give the Ollama address as http://host:11434.'), { code: 400 }); }
@@ -180,7 +205,8 @@ module.exports = function makeAI(S) {
   // ---------- tokens ----------
   function tokenOf(req) {
     const h = String(req.headers.authorization || '');
-    const m = /^Bearer\s+(\S+)$/i.exec(h); if (!m || !TOKEN_RE.test(m[1])) return null;
+    const m = /^Bearer\s+(\S+)$/i.exec(h); if (!m) return null;
+    if (!TOKEN_RE.test(m[1])) return OA.bearer(m[1]);
     const t = Q.tokenByHash.get(sha(m[1])); if (!t) return null;
     if (!t.used || Date.now() - t.used > 60000) Q.useToken.run(Date.now(), t.id);
     return t;
@@ -206,14 +232,17 @@ module.exports = function makeAI(S) {
   }
   async function handleMcp(req, res) {
     if (!sameOrigin(req)) return send(res, 403, mcp.rpcError(null, -32600, 'Origin not allowed'));
-    if (req.method !== 'POST') return send(res, 405, 'Use POST for MCP.', { allow: 'POST' });
     const wait = S.loginWait(req);
     if (wait) return send(res, 429, `Too many tries. Wait ${wait} seconds.`, { 'retry-after': String(wait) });
     const tok = tokenOf(req);
     if (!tok) {
       if (req.headers.authorization) S.loginMiss(req);
-      return send(res, 401, mcp.rpcError(null, -32000, 'Send a CortexUI API token: Authorization: Bearer cxu_… (make one in Settings → AI).'), { 'www-authenticate': 'Bearer realm="CortexUI"' });
+      // The challenge tells apps such as Claude and ChatGPT where to sign in (OAuth); scripts can use an API token.
+      const bad = req.headers.authorization ? 'error="invalid_token"' : '';
+      return send(res, 401, mcp.rpcError(null, -32000, 'Sign in to CortexUI (the app does this for you), or send an API token: Authorization: Bearer cxu_… (Settings → AI).'), { 'www-authenticate': OA.challenge(req, bad) });
     }
+    // Signed-in apps that probe with GET (an event stream) or DELETE are told to use POST.
+    if (req.method !== 'POST') return send(res, 405, 'Use POST for MCP.', { allow: 'POST' });
     const W = S.space(tok.ws);
     if (!W) return send(res, 410, mcp.rpcError(null, -32000, "This token's workspace no longer exists."));
     let body;
@@ -243,7 +272,7 @@ module.exports = function makeAI(S) {
       return send(res, 200, {
         settings: publicSettings(), sources: SOURCES, mcpVersions: mcp.SUPPORTED,
         tools: T.TOOLS.map(t => ({ name: t.name, title: t.title, description: t.description, write: t.write, enabled: enabled(t.name), input: t.input })),
-        tokens: tokenList(), workspaces: S.workspaces(), pending: pendingList()
+        tokens: tokenList(), workspaces: S.workspaces(), pending: pendingList(), apps: OA.grantList(), mcpUrl: OA.resourceOf(req)
       });
     }
     if (route === 'PUT /api/ai/settings') return send(res, 200, saveSettings(await readJson(req)));
@@ -256,6 +285,8 @@ module.exports = function makeAI(S) {
       const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 50, 1), 200);
       return send(res, 200, Q.auditPage.all(before, src, src, limit).map(r => ({ ...r, wsName: S.wsNameOf(r.ws) })));
     }
+    if (route === 'GET /api/ai/apps') return send(res, 200, OA.grantList());
+    if (route === 'DELETE /api/ai/apps') return send(res, 200, OA.disconnect(url.searchParams.get('id')));
     if (route === 'GET /api/ai/pending') return send(res, 200, pendingList());
     if (route === 'POST /api/ai/pending') { const b = await readJson(req); return send(res, 200, await decide(b?.id, b?.approve === true)); }
     if (route === 'POST /api/ai/run') {
@@ -267,5 +298,8 @@ module.exports = function makeAI(S) {
     return false;
   }
 
-  return { api, handleMcp, callTool, usable, settings: publicSettings, tools: T.TOOLS };
+  // OAuth: metadata, token, registration and revocation are public; the approve page needs the CortexUI sign-in.
+  const oauthPublic = (req, res, url) => OA.publicRoute(req, res, url);
+  const oauthAuthorize = (req, res, url) => OA.authorize(req, res, url);
+  return { api, handleMcp, oauthPublic, oauthAuthorize, callTool, usable, settings: publicSettings, tools: T.TOOLS };
 };

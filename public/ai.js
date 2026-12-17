@@ -7,8 +7,10 @@
   let H = null; // helpers from app.js: { esc, toast, U, J, ws(), open }
   let D = null; // GET api/ai
   let root = null;
-  const st = { newToken: null, replacingKey: false, check: null, models: [], tool: '', json: false, out: null, busy: false, chat: [], history: [], provider: '', chatBusy: false, chatDry: false, dry: false, log: [], logSrc: '', logMore: true, openRow: null };
+  const st = { newToken: null, replacingKey: false, replacingOpenai: false, appSteps: '', check: null, models: [], tool: '', json: false, out: null, busy: false, chat: [], history: [], provider: '', chatBusy: false, chatDry: false, dry: false, log: [], logSrc: '', logMore: true, openRow: null };
   const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'];
+  const OPENAI_MODELS = ['gpt-6.3-astra', 'gpt-6-luna'];
+  const PROVIDERS = { anthropic: 'Anthropic', openai: 'OpenAI', ollama: 'Ollama' };
   const esc = s => H.esc(s == null ? '' : String(s));
   const when = t => (t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never');
   const pretty = v => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
@@ -29,27 +31,61 @@
   }
 
   // ---------- sections ----------
+  // A saved key shows only its last characters; the key itself never comes back from the server.
+  function keyRow(o) {
+    return o.set && !o.replacing
+      ? `<div class="strow"><div class="stlbl"><b>API key saved <code>${esc(o.hint)}</code></b><small>${o.fromEnv ? `Set on the server with ${o.env}.` : 'Kept on your CortexUI server. It is never shown again or sent to the browser.'}</small></div><button class="stbtn" data-ai="${o.p}-replace">Replace</button>${o.fromEnv ? '' : `<button class="stbtn ghost" data-ai="${o.p}-remove">Remove</button>`}</div>`
+      : `<div class="strow aiform"><div class="stlbl"><b>API key</b><small>${o.where} It stays on your server.</small></div><input type="password" class="aiin" data-f="${o.p}" placeholder="${o.ph}" autocomplete="off" spellcheck="false"><button class="stbtn" data-ai="${o.p}-save">Save key</button>${o.replacing ? `<button class="stbtn ghost" data-ai="${o.p}-cancel">Cancel</button>` : ''}</div>`;
+  }
   function connHtml() {
-    const s = D.settings, ant = s.provider === 'anthropic';
-    const key = s.keySet && !st.replacingKey
-      ? `<div class="strow"><div class="stlbl"><b>API key saved <code>${esc(s.keyHint)}</code></b><small>${s.keyFromEnv ? 'Set on the server with CORTEXUI_ANTHROPIC_API_KEY.' : 'Kept on your CortexUI server. It is never shown again or sent to the browser.'}</small></div><button class="stbtn" data-ai="key-replace">Replace</button>${s.keyFromEnv ? '' : '<button class="stbtn ghost" data-ai="key-remove">Remove</button>'}</div>`
-      : `<div class="strow aiform"><div class="stlbl"><b>API key</b><small>Make one at console.anthropic.com under API keys. It stays on your server.</small></div><input type="password" class="aiin" data-f="key" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"><button class="stbtn" data-ai="key-save">Save key</button>${st.replacingKey ? '<button class="stbtn ghost" data-ai="key-cancel">Cancel</button>' : ''}</div>`;
+    const s = D.settings, pv = s.provider;
+    const opt = (v, title, sub) => `<label class="aiopt${pv === v ? ' on' : ''}"><input type="radio" name="aiprov" value="${v}"${pv === v ? ' checked' : ''}><b>${title}</b><small>${sub}</small></label>`;
     const chk = st.check ? `<p class="aicheck ${st.check.ok ? 'ok' : 'bad'}">${esc(st.check.message)}</p>` : '';
+    const list = (id, arr) => `<datalist id="${id}">${arr.map(m => `<option value="${esc(m)}">`).join('')}</datalist>`;
+    const body = pv === 'anthropic' ? `${keyRow({ p: 'key', set: s.keySet, hint: s.keyHint, fromEnv: s.keyFromEnv, env: 'CORTEXUI_ANTHROPIC_API_KEY', replacing: st.replacingKey, where: 'Make one at console.anthropic.com under API keys.', ph: 'sk-ant-…' })}
+    <div class="strow aiform"><div class="stlbl"><b>Model</b><small>Claude Opus 5.5 is the default. Sonnet and Haiku are cheaper and faster.</small></div><input class="aiin" data-f="model" list="aimodels" value="${esc(s.model)}" spellcheck="false">${list('aimodels', MODELS)}<button class="stbtn" data-ai="save-model">Save</button></div>`
+      : pv === 'openai' ? `${keyRow({ p: 'okey', set: s.openaiKeySet, hint: s.openaiKeyHint, fromEnv: s.openaiKeyFromEnv, env: 'CORTEXUI_OPENAI_API_KEY', replacing: st.replacingOpenai, where: 'Make one at platform.openai.com under API keys. A ChatGPT Plus or Pro subscription does not include API use; to use your subscription, connect ChatGPT to CortexUI instead (below).', ph: 'sk-…' })}
+    <div class="strow aiform"><div class="stlbl"><b>Model</b><small>GPT-6.3 Astra is the default. "Check connection" lists every model your key can use.</small></div><input class="aiin" data-f="openaiModel" list="aoimodels" value="${esc(s.openaiModel)}" spellcheck="false">${list('aoimodels', st.models.length ? st.models : OPENAI_MODELS)}<button class="stbtn" data-ai="save-openai">Save</button></div>
+    <details class="airecent"><summary>Other OpenAI-style servers</summary><div class="strow aiform"><div class="stlbl"><b>API address</b><small>Leave as is for OpenAI. LM Studio, vLLM, OpenRouter and others with a Chat Completions API work too.</small></div><input class="aiin" data-f="openaiUrl" value="${esc(s.openaiUrl)}" placeholder="${esc(s.openaiDefaultUrl)}" spellcheck="false"><button class="stbtn" data-ai="save-openai">Save</button></div></details>`
+      : `<div class="strow aiform"><div class="stlbl"><b>Ollama address</b><small>Where Ollama runs, as the CortexUI server sees it.</small></div><input class="aiin" data-f="ollamaUrl" value="${esc(s.ollamaUrl)}" placeholder="http://192.168.1.10:11434" spellcheck="false"><button class="stbtn" data-ai="save-ollama">Save</button></div>
+    <div class="strow aiform"><div class="stlbl"><b>Model</b><small>A model you pulled in Ollama that can use tools, such as qwen3 or llama3.1.</small></div><input class="aiin" data-f="ollamaModel" list="aiomodels" value="${esc(s.ollamaModel)}" spellcheck="false">${list('aiomodels', st.models)}<button class="stbtn" data-ai="save-ollama">Save</button></div>`;
     return `<h2>Connection</h2>
-    <div class="stlbl head"><b>Model provider</b><small>The AI model the chat (and later the chatbot, voice and automations) uses. Apps that connect over MCP bring their own model and don't need this.</small></div>
-    <div class="aiprov" role="radiogroup" aria-label="Model provider">
-      <label class="aiopt${ant ? ' on' : ''}"><input type="radio" name="aiprov" value="anthropic"${ant ? ' checked' : ''}><b>Anthropic (Claude)</b><small>Claude models with your API key. Paid per use.</small></label>
-      <label class="aiopt${ant ? '' : ' on'}"><input type="radio" name="aiprov" value="ollama"${ant ? '' : ' checked'}><b>Ollama</b><small>A model running on your own server. Free, private, slower.</small></label>
+    <div class="stlbl head"><b>Model provider</b><small>The AI model the chat (and later the chatbot, voice and automations) uses, paid with an API key. Claude and ChatGPT subscriptions connect the other way round: see "Connect Claude or ChatGPT" below.</small></div>
+    <div class="aiprov three" role="radiogroup" aria-label="Model provider">
+      ${opt('anthropic', 'Anthropic (Claude)', 'Claude models with your API key. Paid per use.')}
+      ${opt('openai', 'OpenAI (ChatGPT)', 'GPT models with your API key. Paid per use.')}
+      ${opt('ollama', 'Ollama', 'A model running on your own server. Free, private, slower.')}
     </div>
-    ${ant ? `${key}
-    <div class="strow aiform"><div class="stlbl"><b>Model</b><small>Claude Opus 5.5 is the default. Sonnet and Haiku are cheaper and faster.</small></div><input class="aiin" data-f="model" list="aimodels" value="${esc(s.model)}" spellcheck="false"><datalist id="aimodels">${MODELS.map(m => `<option value="${m}">`).join('')}</datalist><button class="stbtn" data-ai="save-model">Save</button></div>`
-    : `<div class="strow aiform"><div class="stlbl"><b>Ollama address</b><small>Where Ollama runs, as the CortexUI server sees it.</small></div><input class="aiin" data-f="ollamaUrl" value="${esc(s.ollamaUrl)}" placeholder="http://192.168.1.10:11434" spellcheck="false"><button class="stbtn" data-ai="save-ollama">Save</button></div>
-    <div class="strow aiform"><div class="stlbl"><b>Model</b><small>A model you pulled in Ollama that can use tools, such as qwen3 or llama3.1.</small></div><input class="aiin" data-f="ollamaModel" list="aiomodels" value="${esc(s.ollamaModel)}" spellcheck="false"><datalist id="aiomodels">${st.models.map(m => `<option value="${esc(m)}">`).join('')}</datalist><button class="stbtn" data-ai="save-ollama">Save</button></div>`}
+    ${body}
     <p class="aibtns"><button class="stbtn" data-ai="check">Check connection</button></p>${chk}
     <div class="strow aiform"><div class="stlbl"><b>Time zone</b><small>What "today" means for the AI's daily note tools.</small></div><input class="aiin" data-f="timezone" value="${esc(s.timezone)}" spellcheck="false">${browserTz() && browserTz() !== s.timezone ? `<button class="stbtn" data-ai="tz-browser">Use ${esc(browserTz())}</button>` : ''}<button class="stbtn" data-ai="save-tz">Save</button></div>`;
   }
 
-  function mcpUrl() { return new URL('mcp', document.baseURI).href; }
+  function mcpUrl() { return D.settings.publicUrl ? D.settings.publicUrl + '/mcp' : new URL('mcp', document.baseURI).href; }
+  // Claude and ChatGPT (with a subscription, no API key) add CortexUI as a connector and sign in here with OAuth.
+  function appsHtml() {
+    const url = mcpUrl(), https = url.startsWith('https://'), wsMany = D.workspaces.length > 1;
+    const apps = (D.apps || []).map(g => `<div class="strow"><div class="stlbl"><b>${esc(g.name)} <span class="aibadge ${g.write ? 'w' : ''}">${g.write ? 'Read and write' : 'Read only'}</span></b><small>${esc(g.host)}${wsMany ? ' · ' + esc(g.wsName) : ''} · Connected ${esc(when(g.created))} · Last used ${esc(when(g.used))}</small></div><button class="stbtn" data-ai="app-off" data-id="${esc(g.id)}">Disconnect</button></div>`).join('');
+    const tab = (k, label) => `<button class="stbtn${st.appSteps === k ? ' on' : ''}" data-ai="steps" data-k="${k}" aria-pressed="${st.appSteps === k}">${label}</button>`;
+    const steps = st.appSteps === 'claude' ? `<ol class="aisteps2">
+        <li>In Claude (claude.ai, the desktop app or the phone app), open <b>Settings → Connectors</b> and choose <b>Add custom connector</b>.</li>
+        <li>Name it <b>CortexUI</b> and paste the address above as the URL. Leave the advanced settings empty.</li>
+        <li>Click <b>Add</b>, then <b>Connect</b>. A CortexUI page opens: sign in if asked, pick the access, and click <b>Allow</b>.</li>
+        <li>In a chat, turn CortexUI on from the tools menu and ask, for example, "What's on today's note?".</li></ol>`
+      : st.appSteps === 'chatgpt' ? `<ol class="aisteps2">
+        <li>In ChatGPT on the web, turn on <b>Developer mode</b> if you haven't (Settings → Apps → Advanced settings). It needs a paid plan, such as Plus or Pro.</li>
+        <li>Add a custom MCP server (in the Apps or Plugins page: <b>+</b> → <b>Add custom MCP server</b>). Name it <b>CortexUI</b>, paste the address above, and pick <b>OAuth</b> for authentication.</li>
+        <li>Confirm. A CortexUI page opens: sign in if asked, pick the access, and click <b>Allow</b>.</li>
+        <li>In a chat, choose CortexUI from the tools (Developer mode) and ask it something.</li></ol>`
+      : st.appSteps === 'code' ? `<div class="aicode"><code>${esc(`claude mcp add --transport http cortexui ${url}`)}</code><button class="stbtn" data-ai="copy" data-v="${esc(`claude mcp add --transport http cortexui ${url}`)}">Copy</button></div><p class="aidesc">Then run /mcp in Claude Code and choose to authenticate. A token (below) works too, also on a home network.</p>` : '';
+    return `<div class="stlbl head"><b>Connect Claude or ChatGPT</b><small>Use your Claude or ChatGPT subscription: add CortexUI as a connector in the app and sign in with your CortexUI login. No API key or token to paste.</small></div>
+    ${https ? '' : '<p class="aicheck bad">Claude and ChatGPT connect from the internet, so CortexUI must be reachable over https at a public address. Open CortexUI at that address, or set it below.</p>'}
+    <div class="aicode"><code>${esc(url)}</code><button class="stbtn" data-ai="copy" data-v="${esc(url)}">Copy</button></div>
+    <p class="aibtns">${tab('claude', 'Steps for Claude')}${tab('chatgpt', 'Steps for ChatGPT')}${tab('code', 'Claude Code')}</p>${steps}
+    <details class="airecent"><summary>Public address</summary><div class="strow aiform"><div class="stlbl"><b>Public address</b><small>The https address the internet uses to reach CortexUI. Leave empty to use the address in your browser.</small></div><input class="aiin" data-f="publicUrl" value="${esc(D.settings.publicUrl)}" placeholder="https://notes.example.com" spellcheck="false"><button class="stbtn" data-ai="save-public">Save</button></div></details>
+    <div class="stlbl head"><b>Connected apps</b><small>Apps you allowed. Disconnecting signs them out at once.</small></div>
+    <div class="strows">${apps || '<p class="nil">No apps connected yet.</p>'}</div>`;
+  }
   function mcpHtml() {
     const url = mcpUrl(), wsMany = D.workspaces.length > 1;
     const rows = D.tokens.map(t => `<div class="strow"><div class="stlbl"><b>${esc(t.name)} <span class="aibadge ${t.scope === 'write' ? 'w' : ''}">${t.scope === 'write' ? 'Read and write' : 'Read only'}</span></b><small>${wsMany ? esc(t.wsName) + ' · ' : ''}Made ${esc(when(t.created))} · Last used ${esc(when(t.used))} · ends in ${esc(t.hint)}</small></div><button class="stbtn" data-ai="revoke" data-id="${esc(t.id)}">Revoke</button></div>`).join('');
@@ -63,10 +99,10 @@
       <div class="aicode"><pre>${esc(JSON.stringify({ mcpServers: { cortexui: { command: 'npx', args: ['-y', 'mcp-remote', url, '--header', `Authorization: Bearer ${nt.token}`] } } }, null, 2))}</pre><button class="stbtn" data-ai="copy" data-v="${esc(JSON.stringify({ mcpServers: { cortexui: { command: 'npx', args: ['-y', 'mcp-remote', url, '--header', `Authorization: Bearer ${nt.token}`] } } }, null, 2))}">Copy</button></div>
       <p><button class="stbtn" data-ai="tok-done">I've copied it</button></p></div>` : '';
     return `<h2>Connect apps (MCP)</h2>
-    <div class="stlbl head"><b>Connector address</b><small>Claude Code, Claude Desktop and other MCP apps can search and add to CortexUI here. Each app signs in with its own token, so you can see what it did and revoke it on its own.</small></div>
-    <div class="aicode"><code>${esc(url)}</code><button class="stbtn" data-ai="copy" data-v="${esc(url)}">Copy</button></div>
+    ${appsHtml()}
+    <div class="stlbl head"><b>API tokens</b><small>For scripts and apps that can't sign in, such as a JSON config with mcp-remote. Each token is its own login, so you can see what it did and revoke it on its own.</small></div>
     ${snippet}
-    <div class="stlbl head"><b>Tokens</b><small>Read only tokens can search and read. Read and write tokens can also add to notes and lists and create entries.</small></div>
+    <div class="stlbl head"><b>Your tokens</b><small>Read only tokens can search and read. Read and write tokens can also add to notes and lists and create entries.</small></div>
     <div class="strows">${rows || '<p class="nil">No tokens yet.</p>'}</div>
     <div class="strow aiform aimk"><input class="aiin" data-f="tokName" placeholder="Name, such as Claude Desktop" maxlength="60"><select class="aiin" data-f="tokScope"><option value="read">Read only</option><option value="write">Read and write</option></select>${wsMany ? `<select class="aiin" data-f="tokWs">${D.workspaces.map(w => `<option value="${esc(w.id)}"${w.id === H.ws() ? ' selected' : ''}>${esc(w.name)}</option>`).join('')}</select>` : ''}<button class="primary" data-ai="tok-make"><svg><use href="#i-plus"/></svg>Make token</button></div>`;
   }
@@ -120,7 +156,7 @@
     ${form}
     <p class="aibtns">${t?.write ? `<label class="aichk"><input type="checkbox" data-f="dry"${st.dry ? ' checked' : ''}> Dry run (don't save)</label>` : ''}<button class="primary" data-ai="run"${t && !st.busy ? '' : ' disabled'}>${st.busy ? 'Running…' : 'Run'}</button></p>
     ${out}
-    <div class="stlbl head"><b>Chat test</b><small>Talk to your model with these tools, the way the chatbot will. ${D.settings.provider === 'anthropic' ? 'Each message uses Anthropic API credit.' : 'Runs on your Ollama model.'}</small></div>
+    <div class="stlbl head"><b>Chat test</b><small>Talk to your model with these tools, the way the chatbot will. ${D.settings.provider === 'ollama' ? 'Runs on your Ollama model.' : `Each message uses ${PROVIDERS[D.settings.provider]} API credit.`}</small></div>
     <div class="aichat">${chat || '<p class="nil">Try "What\'s on my list for Costco?" or "Add call the dentist to today\'s note".</p>'}${st.chatBusy ? '<div class="aimsg ai busy">Thinking…</div>' : ''}</div>
     <div class="aichatin"><textarea class="aiin" rows="2" data-f="chatMsg" placeholder="Message" aria-label="Message"></textarea><button class="primary" data-ai="send"${st.chatBusy ? ' disabled' : ''}>Send</button></div>
     <p class="aibtns"><label class="aichk"><input type="checkbox" data-f="chatDry"${st.chatDry ? ' checked' : ''}> Dry run (changes are not saved)</label>${st.chat.length ? '<button class="stbtn ghost" data-ai="chat-new">New chat</button>' : ''}</p>`;
@@ -229,6 +265,18 @@
       else if (a === 'key-save') { const k = val('key').trim(); if (!k) return H.toast('Paste the API key first.'); st.replacingKey = false; await saveSettings({ key: k }); }
       else if (a === 'key-remove') { await saveSettings({ key: null }); }
       else if (a === 'save-model') await saveSettings({ model: val('model') });
+      else if (a === 'okey-replace') { st.replacingOpenai = true; paint('conn'); root.querySelector('[data-f="okey"]')?.focus(); }
+      else if (a === 'okey-cancel') { st.replacingOpenai = false; paint('conn'); }
+      else if (a === 'okey-save') { const k = val('okey').trim(); if (!k) return H.toast('Paste the API key first.'); st.replacingOpenai = false; await saveSettings({ openaiKey: k }); }
+      else if (a === 'okey-remove') { await saveSettings({ openaiKey: null }); }
+      else if (a === 'save-openai') await saveSettings({ openaiModel: val('openaiModel'), ...(root.querySelector('[data-f="openaiUrl"]') ? { openaiUrl: val('openaiUrl') } : {}) });
+      else if (a === 'save-public') { await saveSettings({ publicUrl: val('publicUrl') }, ['mcp']); }
+      else if (a === 'steps') { st.appSteps = st.appSteps === b.dataset.k ? '' : b.dataset.k; paint('mcp'); }
+      else if (a === 'app-off') {
+        const g = (D.apps || []).find(x => x.id === b.dataset.id);
+        if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Disconnect now'; b.classList.add('danger'); setTimeout(() => { if (b.isConnected) { b.dataset.sure = ''; b.textContent = 'Disconnect'; b.classList.remove('danger'); } }, 4000); return; }
+        D.apps = await req('DELETE', 'api/ai/apps?id=' + encodeURIComponent(b.dataset.id)); paint('mcp'); H.toast(`${g ? g.name : 'The app'} is disconnected.`);
+      }
       else if (a === 'save-ollama') await saveSettings({ ollamaUrl: val('ollamaUrl'), ollamaModel: val('ollamaModel') });
       else if (a === 'save-tz') await saveSettings({ timezone: val('timezone').trim() });
       else if (a === 'tz-browser') await saveSettings({ timezone: browserTz() });
@@ -279,6 +327,7 @@
   function onKey(e) {
     if (e.key === 'Enter' && !e.shiftKey && e.target.dataset?.f === 'chatMsg') { e.preventDefault(); send(); }
     if (e.key === 'Enter' && e.target.dataset?.f === 'tokName') { e.preventDefault(); root.querySelector('[data-ai="tok-make"]')?.click(); }
+    if (e.key === 'Enter' && e.target.dataset?.f === 'okey') { e.preventDefault(); root.querySelector('[data-ai="okey-save"]')?.click(); }
     if (e.key === 'Enter' && e.target.dataset?.f === 'key') { e.preventDefault(); root.querySelector('[data-ai="key-save"]')?.click(); }
   }
 
