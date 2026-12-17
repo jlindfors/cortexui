@@ -154,6 +154,55 @@ On the **Tasks** page:
 
 On a Mac, use ⌘ in place of Ctrl.
 
+## AI and connected apps
+
+**Settings → AI** connects CortexUI to AI. Everything below uses one set of tools, so a tool added later shows up in every place at once.
+
+### Connect apps over MCP
+
+CortexUI is an MCP server at `https://<your server>/mcp`. Claude, ChatGPT, Claude Code and other MCP apps can search your notes, read entries, add to today's note, create entries and add to lists.
+
+**Claude or ChatGPT (sign in, no token).** This works with a Claude or ChatGPT subscription; no API key is needed. CortexUI must be reachable from the internet over HTTPS.
+
+1. In Claude: **Settings → Connectors → Add custom connector**, with `https://<your server>/mcp` as the URL. In ChatGPT: turn on Developer mode, then add a custom MCP server with that URL and **OAuth**.
+2. The app opens a CortexUI page. Sign in, choose **Read only** or **Read and write** (and the workspace), and click **Allow**.
+3. **Settings → AI → Connected apps** lists every app you allowed; **Disconnect** signs it out at once.
+
+CortexUI does the sign-in itself (OAuth 2.1 with PKCE, protected resource and authorization server metadata, Client ID Metadata Documents and dynamic client registration, rotating refresh tokens). If your reverse proxy does not pass the original host and `X-Forwarded-Proto`, set the public address in Settings → AI (or `CORTEXUI_PUBLIC_URL`).
+
+**API tokens (scripts and apps that can't sign in).**
+
+1. In **Settings → AI → Connect apps**, make a token for each app. **Read only** tokens can search and read; **Read and write** tokens can also add things. The token is shown once; CortexUI keeps only a fingerprint.
+2. Add it to the app. Claude Code:
+
+   ```sh
+   claude mcp add --transport http cortexui https://<your server>/mcp --header "Authorization: Bearer cxu_…"
+   ```
+
+   Apps that take a JSON config can use the `mcp-remote` bridge; the page shows a ready-made snippet.
+
+The connector speaks MCP 2026-07-28 and the older 2024-11-05 to 2025-11-25 versions. Tokens and sign-ins work only at `/mcp`, never for the rest of CortexUI.
+
+### Tools
+
+| Tool | Does |
+| --- | --- |
+| `search` | Finds notes and objects by words (or lists the most recent of one type) |
+| `read_entry` | Reads one note or object in full, by path, id or name |
+| `get_daily_note` | Today's daily note, or another day's |
+| `append_to_daily_note` | Adds Markdown to the end of a day's note |
+| `list_object_types` | The built-in and custom object types, their properties, and the lists |
+| `create_entry` | Makes a page or an object of any type, custom objects included |
+| `add_to_list` | Adds items to a list, under a heading if given |
+
+No tool deletes or overwrites anything. Each tool can be switched off. **Ask me first** holds every change until you approve it on the same page (requests expire after 7 days).
+
+### Model, test console and activity
+
+- **Connection** picks the model for the chat: Anthropic (an API key, or `CORTEXUI_ANTHROPIC_API_KEY` on the server; Claude Opus 5.5 by default), OpenAI (an API key, or `CORTEXUI_OPENAI_API_KEY`; GPT-6.3 Astra by default; the address can point at any OpenAI-style server such as LM Studio or OpenRouter) or Ollama on your own server (`CORTEXUI_OLLAMA_URL` sets a default address). The key stays on the server. The time zone decides what "today" means for the daily note tools.
+- **Test console** runs any tool with your arguments and shows the raw result; write tools can be dry-run. **Chat test** talks to your model with the same tools and shows every tool call.
+- **Activity** lists every tool call (from apps, the chat and the console) with its arguments, result and time.
+
 ## API
 
 All routes take an optional `?ws=<workspace id>`. Without it they use the first workspace.
@@ -177,6 +226,8 @@ All routes take an optional `?ws=<workspace id>`. Without it they use the first 
 | `POST /api/login`, `POST /api/logout` | `{ user, password, remember }` signs a browser in (sets the session cookie); logout ends it. No sign-in needed |
 | `GET/PUT /api/settings` | App-wide settings: `{ accent: "#rrggbb" }` is the theme color (`null` goes back to the default). `GET /api/theme` gives the color without signing in, for the sign-in page |
 | `GET /api/activity?from=&to=` | What was saved between two times (milliseconds, at most 3 days apart): `[{ kind: note\|obj\|file, ref, first, last }]` |
+| `GET/PUT /api/ai…` | Settings → AI: `GET /api/ai`, `PUT /api/ai/settings`, `POST /api/ai/check`, `GET/POST/DELETE /api/ai/tokens`, `GET /api/ai/audit`, `GET/POST /api/ai/pending`, `POST /api/ai/run` (`{ tool, args, dry }`), `POST /api/ai/chat` |
+| `POST /mcp` | The MCP connector. Needs an API token (`Authorization: Bearer cxu_…`), not the password |
 | `GET /api/events` | Server-sent events when something changes |
 | `GET /files/<path>` | A stored file |
 | `GET /healthz` | Health check, no sign-in needed |

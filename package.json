@@ -1,9 +1,16 @@
 {
   "name": "cortexui",
-  "version": "0.18.18",
+  "version": "0.19.0",
   "description": "A self-hosted journal with daily notes, people and linked pages, kept in SQLite",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=22.5" },
-  "license": "MIT"
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0"
+  }
 }

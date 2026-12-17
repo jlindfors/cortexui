@@ -14,6 +14,9 @@ services:
       CORTEXUI_WORKSPACE: ${CORTEXUI_WORKSPACE:-Personal}
       # Set to true to let link previews read pages on your own network (192.168.x.x and so on).
       CORTEXUI_LINK_PREVIEW_PRIVATE: ${CORTEXUI_LINK_PREVIEW_PRIVATE:-false}
+      # Optional: Anthropic or OpenAI API keys for the AI chat (you can also paste them in Settings → AI instead).
+      CORTEXUI_ANTHROPIC_API_KEY: ${CORTEXUI_ANTHROPIC_API_KEY:-}
+      CORTEXUI_OPENAI_API_KEY: ${CORTEXUI_OPENAI_API_KEY:-}
       # Optional: a folder of existing .md notes to bring in once, on first start.
       IMPORT_DIR: /import
     volumes:

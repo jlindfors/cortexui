@@ -812,10 +812,19 @@ async function recipeImport(W, href) {
 }
 
 // ---------- API ----------
+// ---------- AI: API tokens, the MCP connector (/mcp), Settings → AI and the test console (see ai/) ----------
+const AI = require('./ai')({
+  REG, REG_META: RQ.getMeta, REG_SET: RQ.setMeta, env, version: require('./package.json').version,
+  space, firstSpaceId: () => spaceFor(new URL('http://x/')).id, workspaces: () => RQ.list.all(), wsNameOf: id => RQ.get.get(id)?.name || '(deleted workspace)',
+  sseClients: () => clients.keys(), readJson, readBody, send, loginWait, loginMiss, ipOf,
+  now, broadcast, CLEAN, putCustom, cleanRel, LISTS, OD, objOut
+});
+
 async function api(req, res, url) {
   const p = url.searchParams.get('path');
   const route = req.method + ' ' + url.pathname;
   const W = spaceFor(url);
+  if (url.pathname === '/api/ai' || url.pathname.startsWith('/api/ai/')) { if ((await AI.api(req, res, url, W)) !== false) return; }
 
   if (route === 'GET /api/notes') {
     return send(res, 200, { notes: W.Q.allNotes.all(), ...fileEv(W), objects: W.Q.allObjects.all().map(objOut) });
@@ -1133,6 +1142,10 @@ const server = http.createServer(async (req, res) => {
       const tok = cookies(req)[SID]; if (tok) RQ.delSession.run(sha(tok));
       return send(res, 200, { ok: true }, { 'set-cookie': endCookie(req) });
     }
+    // The MCP connector signs in with its own API tokens (Settings → AI), never with the password or a session.
+    if (url.pathname === '/mcp') return await AI.handleMcp(req, res);
+    // AI apps sign in with OAuth: discovery, token and registration answer without a CortexUI session.
+    if ((url.pathname.startsWith('/.well-known/') || url.pathname.startsWith('/oauth/')) && await AI.oauthPublic(req, res, url)) return;
     if (!authed(req)) {
       // A browser opening a page goes to the sign-in page; it comes back here afterwards.
       const nav = (req.method === 'GET' || req.method === 'HEAD') && !url.pathname.startsWith('/api/') && (req.headers['sec-fetch-mode'] === 'navigate' || /text\/html/.test(req.headers.accept || ''));
@@ -1140,6 +1153,8 @@ const server = http.createServer(async (req, res) => {
       // Browsers get a plain 401 (no sign-in box); other tools are told they can use Basic sign-in.
       return send(res, 401, 'Sign in required', isBrowser(req) ? {} : { 'www-authenticate': 'Basic realm="CortexUI", charset="UTF-8"' });
     }
+    // The page where the owner allows an AI app to connect (signed in, like every page).
+    if (url.pathname === '/oauth/authorize' && (req.method === 'GET' || req.method === 'POST')) return await AI.oauthAuthorize(req, res, url);
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
     if (url.pathname.startsWith('/files/')) {
