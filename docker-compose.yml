@@ -17,6 +17,10 @@ services:
       # Optional: Anthropic or OpenAI API keys for the AI chat (you can also paste them in Settings → AI instead).
       CORTEXUI_ANTHROPIC_API_KEY: ${CORTEXUI_ANTHROPIC_API_KEY:-}
       CORTEXUI_OPENAI_API_KEY: ${CORTEXUI_OPENAI_API_KEY:-}
+      # Optional: a free TMDB API key for movie lookups (else Wikipedia is used; you can also paste it on the Movies page).
+      CORTEXUI_TMDB_API_KEY: ${CORTEXUI_TMDB_API_KEY:-}
+      # Optional: a free Google Books API key. Books are looked up on Open Library without one; this only raises Google's daily limit.
+      CORTEXUI_GOOGLE_BOOKS_API_KEY: ${CORTEXUI_GOOGLE_BOOKS_API_KEY:-}
       # Optional: a folder of existing .md notes to bring in once, on first start.
       IMPORT_DIR: /import
     volumes:

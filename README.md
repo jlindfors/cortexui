@@ -1,12 +1,12 @@
 # CortexUI
 
-A self-hosted journal and notebook. Every day gets a note, and everything you write about (people, places, links, recipes, your own kinds of things) is linked together with `[[wikilinks]]`. One small Node server, with data in SQLite. No tracking and no outside services.
+A self-hosted journal and notebook. Every day gets a note, and everything you write about (people, places, links, recipes, movies, books, your own kinds of things) is linked together with `[[wikilinks]]`. One small Node server, with data in SQLite. No tracking and no outside services.
 
 ## Features
 
 - **Daily notes** with a calendar, streaks and "on this day"
-- **People, Places, Links, Recipes, Lists and Trackers**, built in
-- **Your own objects** (Cases, Books, Clients…) with custom properties, layouts and Kanban boards
+- **People, Places, Links, Recipes, Movies, Books, Lists and Trackers**, built in
+- **Your own objects** (Cases, Clients, Projects…) with custom properties, layouts and Kanban boards
 - **Live markdown editor**: you see formatting, never symbols
 - **Tasks** gathered from every note, with due dates, priorities and saved views
 - **Backlinks, tags, highlights, areas and favorites**

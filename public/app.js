@@ -64,6 +64,12 @@ const listId = p => (typeof p === 'string' && p.startsWith('@list/') ? p.slice(6
 // Recipes: @recipes and @recipe/<id>.
 const recipePath = id => '@recipe/' + id;
 const recipeId = p => (typeof p === 'string' && p.startsWith('@recipe/') ? p.slice(8) : null);
+// Movies: @movies and @movie/<id>.
+const moviePath = id => '@movie/' + id;
+const movieId = p => (typeof p === 'string' && p.startsWith('@movie/') ? p.slice(7) : null);
+// Books: @books and @book/<id>.
+const bookPath = id => '@book/' + id;
+const bookId = p => (typeof p === 'string' && p.startsWith('@book/') ? p.slice(6) : null);
 // Areas (parts of life or work that anything can be filed under): @areas and @area/<id>.
 const areaPath = id => '@area/' + id;
 const areaId = p => (typeof p === 'string' && p.startsWith('@area/') ? p.slice(6) : null);
@@ -76,7 +82,7 @@ const cxListId = p => (typeof p === 'string' && p.startsWith('@c/') ? p.slice(3)
 const customPath = id => '@x/' + id;
 const customId = p => (typeof p === 'string' && p.startsWith('@x/') ? p.slice(3) : null);
 const defEditId = p => (typeof p === 'string' && p.startsWith('@objdef/') ? p.slice(8) : null);
-const isNewObj = p => p === '@person/new' || p === '@place/new' || p === '@link/new' || p === '@recipe/new' || p === '@objdef/new';
+const isNewObj = p => p === '@person/new' || p === '@place/new' || p === '@link/new' || p === '@recipe/new' || p === '@movie/new' || p === '@book/new' || p === '@objdef/new';
 // ---------- Custom objects ----------
 // Object types the user designs with the + next to Objects: a name, typed properties, a title typed by hand or built
 // from the properties, and whether adding one asks for its details in a form. A type is an 'objdef' object (defs);
@@ -101,7 +107,7 @@ function cxRefPath(target, ref) {
   if (target === 'page') return ref;
   if (target === 'file') return null;
   if (target.startsWith('x:')) return customPath(ref);
-  return { person: personPath, place: placePath, link: linkPath, recipe: recipePath, list: listPath, tracker: trackerPath, area: areaPath }[target]?.(ref) || null;
+  return { person: personPath, place: placePath, link: linkPath, recipe: recipePath, movie: moviePath, book: bookPath, list: listPath, tracker: trackerPath, area: areaPath }[target]?.(ref) || null;
 }
 const cxTargetLabel = t => (t.startsWith('x:') ? defs.get(t.slice(2))?.name || 'Deleted object' : OD.TARGETS[t] || t);
 // Everything a relation to target could point at: [{ ref, label }].
@@ -645,7 +651,7 @@ function liveBox(opt) {
       acRich = { Q: Q || P, box, choose: st.choose }; placeAc({ x: st.x, y: st.y });
     },
     suggestKey: e => acKey(e),
-    slashItems: () => QUICK_TYPES.map(T => ({ k: 'new create add ' + T.keys, t: 'New ' + T.label, d: 'Name it now, add details later', start() { acMake = T.type; } })),
+    slashItems: () => slashTypes().map(T => ({ k: 'new create add ' + T.keys, t: 'New ' + T.label, d: 'Name it now, add details later', start() { acMake = T.type; } })),
     onFiles(list) { if (pasteMixed) return false; attach(list); return true; },
     pickFiles() { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.onchange = () => i.files.length && attach(i.files); i.click(); },
     onContextMenu: MQ ? info => onTextMenu(MQ, info) : undefined,
@@ -811,7 +817,7 @@ function cxRefIcon(target, r) {
   if (target.startsWith('x:')) return cxIcon(cxDef(target.slice(2)), 'sm');
   if (target === 'tracker') { const o = trackers.get(r); return o ? tIcon(o, 'sm') : ''; }
   if (target === 'area') { const o = areas.get(r); return o ? areaIcon(o, 'sm') : ''; }
-  const ic = { place: 'i-place', link: 'i-link', recipe: 'i-recipe', list: 'i-list', page: 'i-page' }[target];
+  const ic = { place: 'i-place', link: 'i-link', recipe: 'i-recipe', movie: 'i-movie', book: 'i-book', list: 'i-list', page: 'i-page' }[target];
   return ic ? `<svg><use href="#${ic}"/></svg>` : '';
 }
 // The whole entry page, also used for the preview in the object designer (with the draft type).
@@ -1127,7 +1133,7 @@ async function saveDef(Q) {
   if (/[\[\]|#^]/.test(name)) { toast('A name cannot contain [ ] | # or ^.'); return Q.obj.querySelector('[data-b=name]')?.focus(); }
   const key = OD.keyOf(d.singular || name.replace(/s$/i, '') || name);
   if (!key) { toast('Give the object a name with some letters or numbers in it.'); return; }
-  if (OD.RESERVED.has(key) || OD.RESERVED.has(OD.keyOf(name))) { toast(`${name} is already a built-in object. Pick another name.`); return; }
+  if (!(old && old.key === key && OD.keyOf(old.name) === OD.keyOf(name)) && (OD.RESERVED.has(key) || OD.RESERVED.has(OD.keyOf(name)))) { toast(`${name} is already a built-in object. Pick another name.`); return; }
   if (cxDefs().some(x => x.id !== old?.id && (x.key === key || x.name.toLowerCase() === name.toLowerCase()))) { toast(`There is already an object called ${name}.`); return; }
   const blank = d.props.findIndex(p => !(p.name || '').trim());
   if (blank >= 0) { toast('Give every property a name.'); return Q.obj.querySelector(`.cxpn[data-i="${blank}"]`)?.focus(); }
@@ -1436,7 +1442,7 @@ function wireCustom(Q) {
   box?.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('cxlgin') && e.target.value !== '') { e.preventDefault(); cxLogSet(e.target); } });
 }
 // The CSS class a link to p gets, so links to people and places stand out from links to notes.
-const objCls = p => (personId(p) ? 'person' : placeId(p) ? 'place' : linkId(p) ? 'link' : trackerId(p) ? 'tracker' : listId(p) ? 'list' : recipeId(p) ? 'recipe' : areaId(p) ? 'area' : customId(p) ? 'custom' : '');
+const objCls = p => (personId(p) ? 'person' : placeId(p) ? 'place' : linkId(p) ? 'link' : trackerId(p) ? 'tracker' : listId(p) ? 'list' : recipeId(p) ? 'recipe' : movieId(p) ? 'movie' : bookId(p) ? 'book' : areaId(p) ? 'area' : customId(p) ? 'custom' : '');
 // What a [[link]] shows: an explicit |alias wins, then a person's nickname, then the name as written.
 const wlName = (r, t) => (personId(r) && (people.get(personId(r))?.nickname || '').trim()) || t;
 const wlText = (r, t, alias, sub) => alias || (sub ? `${wlName(r, t)} › ${sub}` : wlName(r, t));
@@ -1462,6 +1468,8 @@ let links = new Map();   // id -> link object
 let trackers = new Map(); // id -> tracker object
 let lists = new Map();    // id -> list object
 let recipes = new Map();  // id -> recipe object
+let movies = new Map();   // id -> movie object
+let books = new Map();    // id -> book object
 let areas = new Map();    // id -> area object
 let defs = new Map();     // id -> custom object type the user designed ('objdef')
 let customs = new Map();  // id -> entry of a custom object type ('custom')
@@ -1472,20 +1480,22 @@ let noteFavs = {};
 // Optional titles for daily notes, by date ("2026-12-12": "Moving day"). Kept per workspace as the daily-titles setting.
 let dayTitles = {};
 const dayTitle = p => (isDaily(p) && typeof dayTitles[p.slice(6)] === 'string' ? dayTitles[p.slice(6)] : '');
-const objMap = type => (type === 'person' ? people : type === 'place' ? places : type === 'link' ? links : type === 'tracker' ? trackers : type === 'list' ? lists : type === 'recipe' ? recipes : type === 'area' ? areas : type === 'objdef' ? defs : type === 'custom' ? customs : null);
+const objMap = type => (type === 'person' ? people : type === 'place' ? places : type === 'link' ? links : type === 'tracker' ? trackers : type === 'list' ? lists : type === 'recipe' ? recipes : type === 'movie' ? movies : type === 'book' ? books : type === 'area' ? areas : type === 'objdef' ? defs : type === 'custom' ? customs : null);
 // The workspace this page works in; every request names it, and per-workspace settings are kept apart.
 let WS = new URLSearchParams(location.search).get('ws') || LS.get('cortexui.ws', '');
 const K = k => k + '.' + WS;
 // What a tab path points at, and what to call it.
 function exists(p) {
   if (p === '@settings' || p === '@ai') return true;
-  if (p === '@people' || p === '@places' || p === '@links' || p === '@pages' || p === '@files' || p === '@daily' || isNewObj(p) || p === '@tasks' || p === '@trackers' || p === '@lists' || p === '@recipes' || p === '@areas' || p === '@atomics' || p === '@highlights' || p === '@favorites') return true;
+  if (p === '@people' || p === '@places' || p === '@links' || p === '@pages' || p === '@files' || p === '@daily' || isNewObj(p) || p === '@tasks' || p === '@trackers' || p === '@lists' || p === '@recipes' || p === '@movies' || p === '@books' || p === '@areas' || p === '@atomics' || p === '@highlights' || p === '@favorites') return true;
   if (areaId(p)) return areas.has(areaId(p));
   if (customId(p)) return customs.has(customId(p));
   if (cxListId(p)) return defs.has(cxListId(p));
   if (defEditId(p)) return defs.has(defEditId(p));
   if (listId(p)) return lists.has(listId(p));
   if (recipeId(p)) return recipes.has(recipeId(p));
+  if (movieId(p)) return movies.has(movieId(p));
+  if (bookId(p)) return books.has(bookId(p));
   if (linkId(p)) return links.has(linkId(p));
   if (trackerId(p)) return trackers.has(trackerId(p));
   if (personId(p)) return people.has(personId(p));
@@ -1505,6 +1515,8 @@ function labelOf(p, long) {
   if (p === '@trackers') return 'Trackers';
   if (p === '@lists') return 'Lists';
   if (p === '@recipes') return 'Recipes';
+  if (p === '@movies') return 'Movies';
+  if (p === '@books') return 'Books';
   if (p === '@areas') return 'Areas';
   if (p === '@favorites') return 'Favorites';
   if (p === '@atomics') return 'Atomic notes';
@@ -1516,6 +1528,10 @@ function labelOf(p, long) {
   if (p === '@highlights') return 'Highlights';
   if (p === '@recipe/new') return 'New recipe';
   if (recipeId(p)) return recipes.get(recipeId(p))?.name || 'Recipe';
+  if (p === '@movie/new') return 'New movie';
+  if (movieId(p)) return movies.get(movieId(p))?.name || 'Movie';
+  if (p === '@book/new') return 'New book';
+  if (bookId(p)) return books.get(bookId(p))?.name || 'Book';
   if (listId(p)) return lists.get(listId(p))?.name || 'List';
   if (trackerId(p)) return trackers.get(trackerId(p))?.name || 'Tracker';
   if (p === '@link/new') return 'New link';
@@ -1527,7 +1543,7 @@ function labelOf(p, long) {
   if (isDaily(p)) { const d = dayOf(p), t = dayTitle(p); return long ? dayName(d) : t ? `${t} · ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : shortDate(d); }
   return nameOf(p);
 }
-const mtimeOf = p => notes.get(p)?.mtime || people.get(personId(p))?.mtime || places.get(placeId(p))?.mtime || links.get(linkId(p))?.mtime || trackers.get(trackerId(p))?.mtime || lists.get(listId(p))?.mtime || recipes.get(recipeId(p))?.mtime || areas.get(areaId(p))?.mtime || 0;
+const mtimeOf = p => notes.get(p)?.mtime || people.get(personId(p))?.mtime || places.get(placeId(p))?.mtime || links.get(linkId(p))?.mtime || trackers.get(trackerId(p))?.mtime || lists.get(listId(p))?.mtime || recipes.get(recipeId(p))?.mtime || movies.get(movieId(p))?.mtime || books.get(bookId(p))?.mtime || areas.get(areaId(p))?.mtime || 0;
 // An empty day that was never written is kept in memory only, so browsing the calendar leaves no empty notes behind.
 const isBlank = n => !n.mtime && !n.body.trim();
 function ensureDaily(p) { if (isDaily(p) && !notes.has(p)) notes.set(p, { path: p, body: '', mtime: 0, base: 0 }); }
@@ -1571,6 +1587,11 @@ const serverApi = {
   async listOp(b) { const r = await fetch(U('api/list-op'), { method: 'POST', headers: J, body: JSON.stringify(b) }); if (!r.ok) throw await fail(r); return r.json(); },
   async setFav(b) { const r = await fetch(U('api/fav'), { method: 'POST', headers: J, body: JSON.stringify(b) }); if (!r.ok) throw await fail(r); return r.json(); },
   async setAreas(b) { const r = await fetch(U('api/areas'), { method: 'POST', headers: J, body: JSON.stringify(b) }); if (!r.ok) throw await fail(r); return r.json(); },
+  async bookSearch(q) { const r = await fetch(U('api/book-search'), { method: 'POST', headers: J, body: JSON.stringify({ q }) }); if (!r.ok) throw await fail(r); return r.json(); },
+  async bookImport(b) { const r = await fetch(U('api/book-import'), { method: 'POST', headers: J, body: JSON.stringify(b) }); if (!r.ok) throw await fail(r); return r.json(); },
+  async movieSearch(q) { const r = await fetch(U('api/movie-search'), { method: 'POST', headers: J, body: JSON.stringify({ q }) }); if (!r.ok) throw await fail(r); return r.json(); },
+  async movieImport(b) { const r = await fetch(U('api/movie-import'), { method: 'POST', headers: J, body: JSON.stringify(b) }); if (!r.ok) throw await fail(r); return r.json(); },
+  async movieLookup(key) { const r = await fetch(U('api/movie-lookup'), key === undefined ? { cache: 'no-store' } : { method: 'PUT', headers: J, body: JSON.stringify({ tmdbKey: key }) }); if (!r.ok) throw await fail(r); return r.json(); },
   async recipeImport(url) { const r = await fetch(U('api/recipe-import'), { method: 'POST', headers: J, body: JSON.stringify({ url }) }); if (!r.ok) throw await fail(r); return r.json(); },
   async imageFromUrl(url) { const r = await fetch(U('api/image-from-url'), { method: 'POST', headers: J, body: JSON.stringify({ url }) }); if (!r.ok) throw await fail(r); const x = await r.json(); if (!files.includes(x.path)) files.push(x.path); return x.path; },
   async linkPreview(url) { const r = await fetch(U('api/link-preview'), { method: 'POST', headers: J, body: JSON.stringify({ url }) }); if (!r.ok) throw await fail(r); return r.json(); },
@@ -1712,6 +1733,8 @@ function getIdx() {
   for (const [id, o] of trackers) { const k = o.name.toLowerCase(); if (!byPerson.has(k)) byPerson.set(k, trackerPath(id)); }
   for (const [id, o] of lists) { const k = o.name.toLowerCase(); if (!byPerson.has(k)) byPerson.set(k, listPath(id)); }
   for (const [id, o] of recipes) { const k = o.name.toLowerCase(); if (!byPerson.has(k)) byPerson.set(k, recipePath(id)); }
+  for (const [id, o] of movies) { const k = o.name.toLowerCase(); if (!byPerson.has(k)) byPerson.set(k, moviePath(id)); }
+  for (const [id, o] of books) { const k = o.name.toLowerCase(); if (!byPerson.has(k)) byPerson.set(k, bookPath(id)); }
   for (const [id, o] of areas) { const k = o.name.toLowerCase(); if (!byPerson.has(k)) byPerson.set(k, areaPath(id)); }
   for (const [id, o] of customs) { const k = o.name.toLowerCase(); if (!byPerson.has(k)) byPerson.set(k, customPath(id)); }
   const res = t => { const k = t.trim().replace(/\.md$/i, '').replace(/^\.?\//, '').toLowerCase(); return byPerson.get(k) ?? byPath.get(k) ?? byName.get(k) ?? null; };
@@ -2063,7 +2086,7 @@ function renderCal() {
 function shiftMonth(k) { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + k, 1); renderCal(); }
 // ---------- sidebar: objects ----------
 // The objects in the sidebar, in the order the user dragged them into (kept per workspace).
-const OBJ_KEYS = ['daily', 'favorites', 'areas', 'pages', 'atomics', 'people', 'places', 'links', 'files', 'tasks', 'trackers', 'lists', 'recipes', 'highlights'];
+const OBJ_KEYS = ['daily', 'favorites', 'areas', 'pages', 'atomics', 'people', 'places', 'links', 'files', 'tasks', 'trackers', 'lists', 'recipes', 'movies', 'books', 'highlights'];
 let objOrder = LS.get(K('cortexui.objorder'), null) || OBJ_KEYS.slice();
 // An object added in a later version (one the saved order does not know yet) goes in at its default place, not at the end.
 // Custom objects (c:<type id>) go after the built-in ones until dragged elsewhere.
@@ -2100,6 +2123,8 @@ function renderObjList() {
     lists: () => { const left = [...lists.values()].reduce((n, o) => n + o.items.filter(x => !x.done).length, 0); return btn('lists', '@lists', cur === '@lists' || !!listId(cur), 'i-list', 'Lists', `<small title="${left} item${left === 1 ? '' : 's'} still to get">${lists.size ? left : ''}</small>`); },
     highlights: () => btn('highlights', '@highlights', cur === '@highlights', 'i-hl', 'Highlights', `<small>${allHighlights().length || ''}</small>`),
     recipes: () => btn('recipes', '@recipes', cur === '@recipes' || !!recipeId(cur), 'i-recipe', 'Recipes', `<small>${recipes.size || ''}</small>`),
+    books: () => btn('books', '@books', cur === '@books' || !!bookId(cur), 'i-book', 'Books', `<small>${books.size || ''}</small>`),
+    movies: () => btn('movies', '@movies', cur === '@movies' || !!movieId(cur), 'i-movie', 'Movies', `<small>${movies.size || ''}</small>`),
     favorites: () => btn('favorites', '@favorites', cur === '@favorites', 'i-star', 'Favorites', `<small>${favPaths().length || ''}</small>`),
     areas: () => btn('areas', '@areas', cur === '@areas' || !!areaId(cur), 'i-area', 'Areas', `<small>${activeAreas().length || ''}</small>`),
     atomics: () => btn('atomics', '@atomics', cur === '@atomics' || isAtomic(cur), 'i-atom', 'Atomic notes', `<small>${atomicPaths().length || ''}</small>`),
@@ -2166,14 +2191,16 @@ function renderSide() {
     const tk = q.startsWith('#') ? [] : [...trackers.values()].filter(o => o.name.toLowerCase().includes(pq));
     const ls = q.startsWith('#') ? [] : listHits(pq);
     const rc = q.startsWith('#') ? [] : [...recipes.values()].map(o => ({ o, ings: o.ingredients.filter(x => x.t && x.t.toLowerCase().includes(pq)).slice(0, 3) })).filter(h => [h.o.name, h.o.category, h.o.cuisine, ...(h.o.tags || [])].join(' ').toLowerCase().includes(pq) || h.ings.length).slice(0, 30);
+    const mv = mvHits(q, pq, cur) + bkHits(q, pq, cur);
     const lk = q.startsWith('#') ? [] : [...links.values()].filter(o => [o.name, o.url, o.site, ...(o.tags || [])].join(' ').toLowerCase().includes(pq)).slice(0, 30);
     $('#tree').innerHTML = ph.map(o => `<button class="file hit${personPath(o.id) === cur ? ' on' : ''}" data-p="${esc(personPath(o.id))}"><b>${esc(o.name)}</b><small>Person${o.relationship ? ' · ' + esc(o.relationship) : ''}</small></button>`).join('')
       + pl.map(o => `<button class="file hit place${placePath(o.id) === cur ? ' on' : ''}" data-p="${esc(placePath(o.id))}"><b>${esc(o.name)}</b><small>Place${o.category ? ' · ' + esc(o.category) : ''}</small></button>`).join('')
       + lk.map(o => `<button class="file hit link${linkPath(o.id) === cur ? ' on' : ''}" data-p="${esc(linkPath(o.id))}"><b>${esc(o.name)}</b><small>Link${o.url ? ' · ' + esc(webLabel(o.url)) : ''}</small></button>`).join('')
       + tk.map(o => `<button class="file hit tracker${trackerPath(o.id) === cur ? ' on' : ''}" data-p="${esc(trackerPath(o.id))}"><b>${esc(o.name)}</b><small>Tracker · ${esc(TK[o.kind]?.label || '')}</small></button>`).join('')
       + ls.map(h => `<button class="file hit list${listPath(h.o.id) === cur ? ' on' : ''}" data-p="${esc(listPath(h.o.id))}"><b>${esc(h.o.name)}</b><small>List${h.items.length ? ' · ' + esc(h.items.map(x => x.text + (x.done ? ' (done)' : '')).join(', ')) : ''}</small></button>`).join('')
+      + mv
       + rc.map(h => `<button class="file hit recipe${recipePath(h.o.id) === cur ? ' on' : ''}" data-p="${esc(recipePath(h.o.id))}"><b>${esc(h.o.name)}</b><small>Recipe${h.ings.length ? ' · ' + esc(h.ings.map(x => x.t).join(', ')) : h.o.category ? ' · ' + esc(h.o.category) : ''}</small></button>`).join('')
-      + (hits.length ? hits.map(h => `<button class="file hit${h.p === cur ? ' on' : ''}" data-p="${esc(h.p)}"><b>${esc(labelOf(h.p))}</b><small>${isDaily(h.p) ? 'Journal · ' : dirOf(h.p) ? esc(dirOf(h.p)) + ' · ' : ''}${h.snip}</small></button>`).join('') : ph.length || pl.length || lk.length || tk.length || ls.length || rc.length ? '' : `<p class="none">Nothing matches “${esc(q)}”.</p>`);
+      + (hits.length ? hits.map(h => `<button class="file hit${h.p === cur ? ' on' : ''}" data-p="${esc(h.p)}"><b>${esc(labelOf(h.p))}</b><small>${isDaily(h.p) ? 'Journal · ' : dirOf(h.p) ? esc(dirOf(h.p)) + ' · ' : ''}${h.snip}</small></button>`).join('') : ph.length || pl.length || lk.length || tk.length || ls.length || rc.length || mv ? '' : `<p class="none">Nothing matches “${esc(q)}”.</p>`);
   } else $('#tree').innerHTML = '';
   document.body.classList.toggle('searching', !!q);
   // Pages have their own entry under Objects now; this box only holds search results.
@@ -2301,7 +2328,7 @@ function makePane(state = {}) {
   // Clicking the empty space around the text puts the cursor at the end, as in a page.
   Q.richEl.addEventListener('mousedown', e => { if (e.target === Q.richEl && Q.rich) { e.preventDefault(); Q.rich.focus('end'); } });
   el.querySelector('.pnew').addEventListener('click', newNote);
-  wireCustom(Q); wireRecipes(Q); wireObjects(Q); wireDayhead(Q); wireTasks(Q); wireTrackers(Q); wireLists(Q); wireHighlights(Q); wireAreas(Q);
+  wireCustom(Q); wireRecipes(Q); wireMovies(Q); wireBooks(Q); wireObjects(Q); wireDayhead(Q); wireTasks(Q); wireTrackers(Q); wireLists(Q); wireHighlights(Q); wireAreas(Q);
   panes.push(Q); $('#panes').append(el);
   return Q;
 }
@@ -2565,7 +2592,7 @@ function linkRefCard(p, me, { title, icon = '' } = {}) {
 function renderMargin() {
   renderTrackerPanel(); renderCxLogPanel(); renderHlMargin(); renderPropPanel();
   const n = notes.get(cur);
-  if (!n || view !== 'note') { for (const id of ['#back', '#ment', '#out', '#outline']) $(id).innerHTML = cur === '@settings' ? '<p class="nil">Settings apply to the whole app; objects belong to this workspace.</p>' : cur === '@ai' ? '<p class="nil">AI settings apply to the whole app. The test console works in this workspace.</p>' : cur === '@tasks' ? '<p class="nil">Tasks are gathered from every note in this workspace.</p>' : cur === '@pages' ? '<p class="nil">Open a page to see its connections.</p>' : cur === '@daily' ? '<p class="nil">Open a day to see its connections.</p>' : cur === '@trackers' || trackerId(cur) ? '<p class="nil">Open a daily note to log trackers from this panel.</p>' : cur === '@lists' || listId(cur) ? '<p class="nil">Notes that mention a list are on its page.</p>' : defEditId(cur) || cur === '@objdef/new' ? '<p class="nil">Set up how this object works on the left.</p>' : customId(cur) || cxListId(cur) ? '<p class="nil">Notes that mention an entry are on its page, under Mentioned in.</p>' : isObj(cur) ? '<p class="nil">For people, places, links and recipes, the notes that mention them are on their page.</p>' : '<p class="nil">Open a note to see its connections.</p>'; $('#bc').textContent = $('#mc').textContent = ''; $('#blc').textContent = '0'; return; }
+  if (!n || view !== 'note') { for (const id of ['#back', '#ment', '#out', '#outline']) $(id).innerHTML = cur === '@settings' ? '<p class="nil">Settings apply to the whole app; objects belong to this workspace.</p>' : cur === '@ai' ? '<p class="nil">AI settings apply to the whole app. The test console works in this workspace.</p>' : cur === '@tasks' ? '<p class="nil">Tasks are gathered from every note in this workspace.</p>' : cur === '@pages' ? '<p class="nil">Open a page to see its connections.</p>' : cur === '@daily' ? '<p class="nil">Open a day to see its connections.</p>' : cur === '@trackers' || trackerId(cur) ? '<p class="nil">Open a daily note to log trackers from this panel.</p>' : cur === '@lists' || listId(cur) ? '<p class="nil">Notes that mention a list are on its page.</p>' : defEditId(cur) || cur === '@objdef/new' ? '<p class="nil">Set up how this object works on the left.</p>' : customId(cur) || cxListId(cur) ? '<p class="nil">Notes that mention an entry are on its page, under Mentioned in.</p>' : isObj(cur) ? '<p class="nil">For people, places, links, recipes, movies and books, the notes that mention them are on their page.</p>' : '<p class="nil">Open a note to see its connections.</p>'; $('#bc').textContent = $('#mc').textContent = ''; $('#blc').textContent = '0'; return; }
   const I = getIdx();
   const back = [...(I.back.get(cur) || [])].filter(p => p !== cur).sort(cmp);
   $('#bc').textContent = back.length || ''; $('#blc').textContent = back.length;
@@ -2635,6 +2662,10 @@ const QUICK_TYPES = [
   { type: 'list', label: 'list', plural: 'Lists', icon: 'i-list', keys: 'list shopping grocery groceries checklist packing store', map: () => lists, path: id => listPath(id), blank: () => blankList() },
   // A recipe can be made from a name, or from a pasted web address: the page's recipe is read in.
   { type: 'recipe', label: 'recipe', plural: 'Recipes', icon: 'i-recipe', keys: 'recipe cook cooking dish meal food bake', hint: 'Paste a recipe’s web address or type a name, then press Enter', map: () => recipes, path: id => recipePath(id), name: n => (isWebAddr(n) ? linkName(webLabel(n.trim())) : n), create: n => quickRecipe(n) },
+  // A movie from its name: CortexUI looks it up and fills in the details and poster. A pasted address works too.
+  { type: 'movie', label: 'movie', plural: 'Movies', icon: 'i-movie', keys: 'movie film cinema watch watchlist', hint: 'Type a movie name (add the year if there are several), then press Enter', map: () => movies, path: id => moviePath(id), name: n => (isWebAddr(n) ? linkName(webLabel(n.trim())) : n), create: n => quickMovie(n) },
+  // A book from its title, author or ISBN: CortexUI looks it up and fills in the details and cover.
+  { type: 'book', label: 'book', plural: 'Books', icon: 'i-book', keys: 'book books read reading novel isbn author', hint: 'Type a book title (add “by” and the author if there are several) or an ISBN, then press Enter', map: () => books, path: id => bookPath(id), name: n => (isWebAddr(n) ? linkName(webLabel(n.trim())) : n), create: n => quickBook(n) },
   // An area: a part of life or work (Health, Home, a project) that days, notes and objects are filed under.
   { type: 'area', label: 'area', plural: 'Areas', icon: 'i-area', keys: 'area areas domain life focus responsibility', map: () => areas, path: id => areaPath(id), blank: () => blankArea(), fromText: (name, md) => createArea(name, { description: md }).then(o => o?.name) },
   // An atomic note is a note of one idea, kept in the Atomic folder; like pages it brings its own match and create.
@@ -2656,6 +2687,8 @@ function quickPage(name) {
   toast(`Added ${nameOf(p)} to Pages.`, 'Open it', () => open(p));
 }
 const quickType = t => QUICK_TYPES.find(x => x.type === t);
+// The / menu lists New book before New link, so /book finds the book first (links answer to "bookmark").
+const slashTypes = () => { const l = QUICK_TYPES.filter(T => T.type !== 'book'), i = l.findIndex(T => T.type === 'link'), bk = quickType('book'); if (bk) l.splice(i < 0 ? l.length : i, 0, bk); return l; };
 const okName = n => !!n && n.length <= 200 && !/[\[\]|#^]/.test(n);
 // Saves a new object with only its name. The [[link]] is already in the note; it lights up once this is saved.
 async function quickCreate(type, name) {
@@ -2681,7 +2714,7 @@ function score(q, s) {
   return j === q.length ? sc : 0;
 }
 function rank(q, limit = 12) {
-  const all = [...[...notes.keys()].filter(p => !isBlank(notes.get(p))), ...[...people.keys()].map(personPath), ...[...places.keys()].map(placePath), ...[...links.keys()].map(linkPath), ...[...trackers.keys()].map(trackerPath), ...[...lists.keys()].map(listPath), ...[...recipes.keys()].map(recipePath), ...[...areas.keys()].map(areaPath), ...[...customs.keys()].map(customPath)];
+  const all = [...[...notes.keys()].filter(p => !isBlank(notes.get(p))), ...[...people.keys()].map(personPath), ...[...places.keys()].map(placePath), ...[...links.keys()].map(linkPath), ...[...trackers.keys()].map(trackerPath), ...[...lists.keys()].map(listPath), ...[...recipes.keys()].map(recipePath), ...[...movies.keys()].map(moviePath), ...[...books.keys()].map(bookPath), ...[...areas.keys()].map(areaPath), ...[...customs.keys()].map(customPath)];
   return all.map(p => ({ p, s: objCls(p) ? (k => k && k + 2)(score(q, labelOf(p))) : Math.max(score(q, nameOf(p)), score(q, p) - 5) })).filter(x => x.s > 0)
     .sort((a, b) => b.s - a.s || mtimeOf(b.p) - mtimeOf(a.p)).slice(0, limit).map(x => x.p);
 }
@@ -2728,7 +2761,7 @@ function fillAc(q) {
     ? (([t, n]) => `<button class="opt make is${t}${i === acSel ? ' on' : ''}" data-i="${i}">New ${esc(quickType(t).label)} “${esc(quickName(t, n))}”<small>Add to ${esc(quickType(t).plural)}</small></button>`)(p.slice(1).split('\0'))
     : p[0] === '\0'
     ? `<button class="opt make${i === acSel ? ' on' : ''}" data-i="${i}">Link to new note “${esc(p.slice(1))}”</button>`
-    : `<button class="opt${i === acSel ? ' on' : ''}${objCls(p) ? ' is' + objCls(p) : ''}" data-i="${i}">${esc(objCls(p) ? labelOf(p) : nameOf(p))}${personId(p) ? '<small>Person</small>' : placeId(p) ? '<small>Place</small>' : linkId(p) ? '<small>Link</small>' : listId(p) ? '<small>List</small>' : recipeId(p) ? '<small>Recipe</small>' : areaId(p) ? '<small>Area</small>' : isAtomic(p) ? '<small>Atomic note</small>' : trackerId(p) ? '<small>Tracker</small>' : dirOf(p) ? `<small>${esc(dirOf(p))}</small>` : ''}</button>`).join('');
+    : `<button class="opt${i === acSel ? ' on' : ''}${objCls(p) ? ' is' + objCls(p) : ''}" data-i="${i}">${esc(objCls(p) ? labelOf(p) : nameOf(p))}${personId(p) ? '<small>Person</small>' : placeId(p) ? '<small>Place</small>' : linkId(p) ? '<small>Link</small>' : listId(p) ? '<small>List</small>' : recipeId(p) ? '<small>Recipe</small>' : movieId(p) ? '<small>Movie</small>' : bookId(p) ? '<small>Book</small>' : areaId(p) ? '<small>Area</small>' : isAtomic(p) ? '<small>Atomic note</small>' : trackerId(p) ? '<small>Tracker</small>' : dirOf(p) ? `<small>${esc(dirOf(p))}</small>` : ''}</button>`).join('');
   return true;
 }
 // Arrow keys, Enter, Tab and Escape while the suggestions are open (used by the rich editor).
@@ -2777,7 +2810,7 @@ function renderRich(Q) {
       },
       suggestKey: e => acKey(e),
       // / menu entries such as "New person": they start a [[ link that offers to create one.
-      slashItems: () => QUICK_TYPES.map(T => ({ k: 'new create add ' + T.keys, t: 'New ' + T.label, d: 'Name it now, add details later', start() { acMake = T.type; } })),
+      slashItems: () => slashTypes().map(T => ({ k: 'new create add ' + T.keys, t: 'New ' + T.label, d: 'Name it now, add details later', start() { acMake = T.type; } })),
       onFiles(list) { if (pasteMixed) return false; focusPane(Q); addFiles(list, Q); return true; },
       pickFiles() { pickAndAdd(Q); },
       onContextMenu: info => onTextMenu(Q, info),
@@ -2949,11 +2982,11 @@ async function addFiles(list, Q = P) {
       else if (mode !== 'live' && ed !== P.ed) ed = P.ed;
       insertText(`![[${nameOf(p)}]]\n`);
     }
-  } else if (at && (personId(at) || placeId(at) || linkId(at) || (recipeId(at) && at !== '@recipe/new'))) await attachToObject(Q, paths);
+  } else if (at && (personId(at) || placeId(at) || linkId(at) || (recipeId(at) && at !== '@recipe/new') || (movieId(at) && at !== '@movie/new') || (bookId(at) && at !== '@book/new'))) await attachToObject(Q, paths);
   else toast(paths.length === 1 ? `Added ${baseName(paths[0])} to Files.` : `Added ${paths.length} files to Files.`, at === '@files' ? '' : 'Open Files', () => open('@files'));
   repaintFiles();
 }
-const objOf = p => { const type = personId(p) ? 'person' : placeId(p) ? 'place' : linkId(p) ? 'link' : recipeId(p) ? 'recipe' : null; return type ? { type, o: objMap(type).get(personId(p) || placeId(p) || linkId(p) || recipeId(p)) } : {}; };
+const objOf = p => { const type = personId(p) ? 'person' : placeId(p) ? 'place' : linkId(p) ? 'link' : recipeId(p) ? 'recipe' : movieId(p) ? 'movie' : bookId(p) ? 'book' : null; return type ? { type, o: objMap(type).get(personId(p) || placeId(p) || linkId(p) || recipeId(p) || movieId(p) || bookId(p)) } : {}; };
 async function changeObjFiles(Q, fn) {
   const { type, o } = objOf(Q.active); if (!o) return;
   if (Q.edit && Q.draft) { Q.draft.files = fn(Q.draft.files || []); return reform(Q); }
@@ -2986,9 +3019,9 @@ function fileUses() {
     for (const x of b.matchAll(WL)) { const t = x[2].trim(); if (isFile(t)) add(findFile(t), p); }
     for (const x of b.matchAll(/\]\(([^)\s]+)\)/g)) { let t = x[1]; if (/^[a-z]+:/i.test(t) || /\.md$/i.test(t)) continue; try { t = decodeURI(t); } catch {} add(findFile(t.replace(/^\.?\//, '')), p); }
   }
-  for (const [map, path] of [[people, personPath], [places, placePath], [links, linkPath], [recipes, recipePath]]) for (const o of map.values()) {
+  for (const [map, path] of [[people, personPath], [places, placePath], [links, linkPath], [recipes, recipePath], [movies, moviePath], [books, bookPath]]) for (const o of map.values()) {
     for (const f of o.files || []) add(f, path(o.id));
-    for (const k of ['photo', 'image', 'icon']) if (o[k] && files.includes(o[k])) add(o[k], path(o.id));
+    for (const k of ['photo', 'image', 'icon', 'poster', 'backdrop', 'cover']) if (o[k] && files.includes(o[k])) add(o[k], path(o.id));
   }
   return m;
 }
@@ -3141,7 +3174,7 @@ function renderSw() {
 function drawSw() {
   $('#swl').innerHTML = swItems.length ? swItems.map((p, i) => p[0] === '\0'
     ? `<button class="opt make${i === swSel ? ' on' : ''}" data-i="${i}">Create “${esc(cleanPath(p.slice(1)) || p.slice(1))}”</button>`
-    : `<button class="opt${i === swSel ? ' on' : ''}" data-i="${i}">${esc(labelOf(p))}<small>${esc(personId(p) ? 'Person' : placeId(p) ? 'Place' : linkId(p) ? 'Link' : trackerId(p) ? 'Tracker' : listId(p) ? 'List' : recipeId(p) ? 'Recipe' : areaId(p) ? 'Area' : isAtomic(p) ? 'Atomic note' : isDaily(p) ? 'Journal' : ['Page', ...dirOf(p).split('/').filter(Boolean)].join(' · '))} · edited ${esc(ago(mtimeOf(p)) || 'now')}</small></button>`).join('')
+    : `<button class="opt${i === swSel ? ' on' : ''}" data-i="${i}">${esc(labelOf(p))}<small>${esc(personId(p) ? 'Person' : placeId(p) ? 'Place' : linkId(p) ? 'Link' : trackerId(p) ? 'Tracker' : listId(p) ? 'List' : recipeId(p) ? 'Recipe' : movieId(p) ? 'Movie' : bookId(p) ? 'Book' : areaId(p) ? 'Area' : isAtomic(p) ? 'Atomic note' : isDaily(p) ? 'Journal' : ['Page', ...dirOf(p).split('/').filter(Boolean)].join(' · '))} · edited ${esc(ago(mtimeOf(p)) || 'now')}</small></button>`).join('')
     : '<p class="nil" style="padding:10px">Type a name to create your first note.</p>';
 }
 function pickSw(i) {
@@ -3330,6 +3363,33 @@ function dxLinkObj(o, path) {
     blocks: [...(o.description ? [{ p: dxR(o.description) }] : []), ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxTasks(t => t.links.includes(path)), ...dxMentions(path)]
   };
 }
+function dxMovie(o, path) {
+  const w = o.watched || [];
+  return {
+    kind: 'Movie', icon: '🎬', photo: dxPhoto(o.poster), footer: 'Movies',
+    props: [dxProp('Year', o.year && dxR(o.year)), dxProp('Status', MV_STATUS[o.status] && dxR(MV_STATUS[o.status])), dxProp('Collection', MV_OWN[o.own] && dxR(MV_OWN[o.own] + (o.own === 'own' && o.formats?.length ? ' (' + o.formats.join(', ') + ')' : ''))), dxProp('Runtime', o.runtime && dxR(dxMins(o.runtime))), dxProp('Rated', o.rated && dxR(o.rated)),
+      o.genres?.length && { label: 'Genres', chips: o.genres }, dxProp('Directed by', o.directors?.length && dxR(o.directors.join(', '))), dxProp('Written by', o.writers?.length && dxR(o.writers.join(', '))),
+      dxProp('Released', o.released && dxR(dxDate(o.released))), o.rating ? { label: 'My rating', rating: o.rating, max: 5 } : null, dxProp(o.scoreOf ? o.scoreOf + ' score' : 'Score', o.score != null && dxR(o.score + ' / 10')),
+      dxProp('Watched', w.length && dxR(`${w.length === 1 ? 'Once' : w.length + ' times'}, last on ${dxDate(w[w.length - 1])}`)), dxProp('Source', o.url && [{ t: o.site || webLabel(o.url), href: o.url }]),
+      o.tags?.length && { label: 'Tags', chips: o.tags }, dxAreas(path)],
+    blocks: [...(o.tagline ? [{ p: [{ t: o.tagline, i: 1 }] }] : []), ...(o.description ? [{ p: dxR(o.description) }] : []), ...(o.cast?.length ? [dxH('Cast'), { p: dxR(o.cast.join(', ')) }] : []),
+      ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxTasks(t => t.links.includes(path)), ...dxMentions(path)]
+  };
+}
+function dxBook(o, path) {
+  const r = o.read || [];
+  return {
+    kind: 'Book', icon: '📚', photo: dxPhoto(o.cover), footer: 'Books',
+    props: [dxProp('By', o.authors?.length && dxR(o.authors.join(', '))), dxProp('First published', o.year && dxR(o.year)), dxProp('Status', BK_STATUS[o.status] && dxR(BK_STATUS[o.status] + (o.status === 'reading' && o.page ? `, on page ${o.page}${o.pages ? ' of ' + o.pages : ''}` : ''))),
+      dxProp('Your copy', BK_OWN[o.own] && dxR(BK_OWN[o.own] + (o.own === 'own' && o.formats?.length ? ' (' + o.formats.join(', ') + ')' : ''))), dxProp('Pages', o.pages && dxR(o.pages)),
+      dxProp('Publisher', o.publisher && dxR(o.publisher + (o.published ? ', ' + o.published : ''))), dxProp('ISBN', o.isbn && dxR(o.isbn)), dxProp('Series', o.series && dxR(o.series)),
+      o.genres?.length && { label: 'Genres', chips: o.genres }, o.rating ? { label: 'My rating', rating: o.rating, max: 5 } : null, dxProp(o.scoreOf ? o.scoreOf + ' rating' : "Readers' rating", o.score != null && dxR(o.score + ' / 5')),
+      dxProp('Finished', r.length && dxR(`${r.length === 1 ? 'Once' : r.length + ' times'}, last on ${dxDate(r[r.length - 1])}`)), dxProp('Source', o.url && [{ t: o.site || webLabel(o.url), href: o.url }]),
+      o.tags?.length && { label: 'Tags', chips: o.tags }, dxAreas(path)],
+    blocks: [...(o.subtitle ? [{ p: [{ t: o.subtitle, i: 1 }] }] : []), ...String(o.description || '').split(/\n{2,}/).filter(Boolean).map(t => ({ p: dxR(t) })),
+      ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxTasks(t => t.links.includes(path)), ...dxMentions(path)]
+  };
+}
 function dxRecipe(o, path) {
   const ing = [], steps = [];
   const lines = (l, ordered, out) => { let cur = null; for (const x of l || []) { if (x.h) { out.push(dxH(x.h, 3)); cur = null; continue; } if (!cur) { cur = { list: [], ordered }; out.push(cur); } cur.list.push({ runs: dxLine(x.t), check: ordered ? null : 'todo' }); } };
@@ -3394,7 +3454,7 @@ function dxModel(p) {
   if (!p) return null;
   if (notes.has(p) && !p.startsWith('@')) return dxNote(p);
   const r = objRef(p); if (!r?.o) return null;
-  const o = r.o, m = r.type === 'custom' ? (cxOf(o) ? dxCustom(o, cxOf(o), p) : null) : { person: dxPerson, place: dxPlace, link: dxLinkObj, recipe: dxRecipe, tracker: dxTracker, list: dxList, area: dxArea }[r.type]?.(o, p);
+  const o = r.o, m = r.type === 'custom' ? (cxOf(o) ? dxCustom(o, cxOf(o), p) : null) : { person: dxPerson, place: dxPlace, link: dxLinkObj, recipe: dxRecipe, movie: dxMovie, book: dxBook, tracker: dxTracker, list: dxList, area: dxArea }[r.type]?.(o, p);
   if (!m) return null;
   return { ...m, title: o.name, meta: m.meta ?? [o.created && 'Created ' + dxDay(o.created), o.mtime && o.mtime !== o.created && 'last edited ' + dxDay(o.mtime)].filter(Boolean).join('  ·  ') };
 }
@@ -3565,7 +3625,7 @@ function comingUp(limit = 8) {
 }
 
 function renderObject(Q) { if (Q.active === '@highlights') renderHighlights(Q); else renderObject0(Q); addCxReverse(Q); addObjHighlights(Q); injectAreaBar(Q); addCardStars(Q); blApply(Q); afInject(Q); addBackTo(Q); }
-function renderObject0(Q) { if (Q.active === '@settings') return renderSettings(Q); if (Q.active === '@ai') return renderAI(Q); if (cxRender(Q)) return; if (Q.active === '@favorites') renderFavorites(Q); else if (Q.active === '@areas') renderAreas(Q); else if (areaId(Q.active)) renderArea(Q); else if (Q.active === '@atomics') renderAtomics(Q); else if (Q.active === '@tasks') renderTasks(Q); else if (Q.active === '@people') renderPeople(Q); else if (Q.active === '@places') renderPlaces(Q); else if (Q.active === '@pages') renderPages(Q); else if (Q.active === '@daily') renderDaily(Q); else if (Q.active === '@links') renderLinks(Q); else if (Q.active === '@files') renderFiles(Q); else if (Q.active === '@trackers') renderTrackers(Q); else if (Q.active === '@lists') renderLists(Q); else if (listId(Q.active)) renderList(Q); else if (Q.active === '@recipes') renderRecipes(Q); else if (recipeId(Q.active)) renderRecipe(Q); else if (trackerId(Q.active)) renderTracker(Q); else if (linkId(Q.active) || Q.active === '@link/new') renderLink(Q); else if (placeId(Q.active) || Q.active === '@place/new') renderPlace(Q); else renderPerson(Q); }
+function renderObject0(Q) { if (Q.active === '@settings') return renderSettings(Q); if (Q.active === '@ai') return renderAI(Q); if (cxRender(Q)) return; if (Q.active === '@favorites') renderFavorites(Q); else if (Q.active === '@areas') renderAreas(Q); else if (areaId(Q.active)) renderArea(Q); else if (Q.active === '@atomics') renderAtomics(Q); else if (Q.active === '@tasks') renderTasks(Q); else if (Q.active === '@people') renderPeople(Q); else if (Q.active === '@places') renderPlaces(Q); else if (Q.active === '@pages') renderPages(Q); else if (Q.active === '@daily') renderDaily(Q); else if (Q.active === '@links') renderLinks(Q); else if (Q.active === '@files') renderFiles(Q); else if (Q.active === '@trackers') renderTrackers(Q); else if (Q.active === '@lists') renderLists(Q); else if (listId(Q.active)) renderList(Q); else if (Q.active === '@recipes') renderRecipes(Q); else if (recipeId(Q.active)) renderRecipe(Q); else if (Q.active === '@movies') renderMovies(Q); else if (movieId(Q.active)) renderMovie(Q); else if (Q.active === '@books') renderBooks(Q); else if (bookId(Q.active)) renderBook(Q); else if (trackerId(Q.active)) renderTracker(Q); else if (linkId(Q.active) || Q.active === '@link/new') renderLink(Q); else if (placeId(Q.active) || Q.active === '@place/new') renderPlace(Q); else renderPerson(Q); }
 function renderPeople(Q) {
   const list = [...people.values()].sort((a, b) => cmp(a.name, b.name)), soon = comingUp();
   const card = o => {
@@ -3965,8 +4025,8 @@ function renderDaily(Q) {
   const linked = linksOf(S.list), shownLinks = dailyMore.links ? linked : linksOf(recentDays);
   const moreBtn = (which, all, has) => (all ? `<button class="tmorebtn dmore" data-dmore="${which}">Show the past 2 weeks only</button>` : has ? `<button class="tmorebtn dmore" data-dmore="${which}">See more (all time)</button>` : '');
   const rangeNote = all => `<small>${all ? 'All time' : 'Past 2 weeks'}</small>`;
-  const kinds = [['person', 'People', 'i-person'], ['place', 'Places', 'i-place'], ['link', 'Links', 'i-link'], ['tracker', 'Trackers', 'i-track'], ['list', 'Lists', 'i-list'], ['recipe', 'Recipes', 'i-recipe'], ['area', 'Areas', 'i-area'], ['day', 'Days', 'i-cal'], ['atomic', 'Atomic notes', 'i-atom'], ['page', 'Pages', 'i-page'], ['new', 'Not written yet', 'i-plus']];
-  const kindOf = e => (!e.r ? 'new' : personId(e.r) ? 'person' : placeId(e.r) ? 'place' : linkId(e.r) ? 'link' : trackerId(e.r) ? 'tracker' : listId(e.r) ? 'list' : recipeId(e.r) ? 'recipe' : areaId(e.r) ? 'area' : isDaily(e.r) ? 'day' : isAtomic(e.r) ? 'atomic' : 'page');
+  const kinds = [['person', 'People', 'i-person'], ['place', 'Places', 'i-place'], ['link', 'Links', 'i-link'], ['tracker', 'Trackers', 'i-track'], ['list', 'Lists', 'i-list'], ['recipe', 'Recipes', 'i-recipe'], ['movie', 'Movies', 'i-movie'], ['book', 'Books', 'i-book'], ['area', 'Areas', 'i-area'], ['day', 'Days', 'i-cal'], ['atomic', 'Atomic notes', 'i-atom'], ['page', 'Pages', 'i-page'], ['new', 'Not written yet', 'i-plus']];
+  const kindOf = e => (!e.r ? 'new' : personId(e.r) ? 'person' : placeId(e.r) ? 'place' : linkId(e.r) ? 'link' : trackerId(e.r) ? 'tracker' : listId(e.r) ? 'list' : recipeId(e.r) ? 'recipe' : movieId(e.r) ? 'movie' : bookId(e.r) ? 'book' : areaId(e.r) ? 'area' : isDaily(e.r) ? 'day' : isAtomic(e.r) ? 'atomic' : 'page');
   const chip = e => { const k = kindOf(e), lab = e.r ? labelOf(e.r) : e.t, tip = `Mentioned on ${plural(e.n, 'day')}, last ${shortDate(dayOf(e.last))}`;
     const inner = `${k === 'person' ? avatar(people.get(personId(e.r)), 'xs') : ''}<span>${esc(lab)}</span><small>${e.n}</small>`;
     return e.r ? `<button class="dchip ${k}" data-p="${esc(e.r)}" title="${esc(tip)}">${inner}</button>` : `<a href="#" class="dchip wl new" data-t="${esc(e.t)}" title="${esc(tip)}. Click to write it.">${inner}</a>`; };
@@ -5384,8 +5444,8 @@ async function importBookmarks(file) {
 // The form, save and delete for whichever kind of object the pane shows.
 const isPlaceQ = Q => Q.active === '@places' || Q.active === '@place/new' || !!placeId(Q.active);
 const isLinkQ = Q => Q.active === '@links' || Q.active === '@link/new' || !!linkId(Q.active);
-const reform = Q => (isRecipeQ(Q) ? renderRecipeForm(Q, recipes.get(recipeId(Q.active))) : isLinkQ(Q) ? renderLinkForm(Q, links.get(linkId(Q.active))) : isPlaceQ(Q) ? renderPlaceForm(Q, places.get(placeId(Q.active))) : renderPersonForm(Q, people.get(personId(Q.active))));
-const saveObj = Q => (isRecipeQ(Q) ? saveRecipe(Q) : isLinkQ(Q) ? saveLink(Q) : isPlaceQ(Q) ? savePlace(Q) : savePerson(Q));
+const reform = Q => (isBookQ(Q) ? renderBookForm(Q, books.get(bookId(Q.active))) : isMovieQ(Q) ? renderMovieForm(Q, movies.get(movieId(Q.active))) : isRecipeQ(Q) ? renderRecipeForm(Q, recipes.get(recipeId(Q.active))) : isLinkQ(Q) ? renderLinkForm(Q, links.get(linkId(Q.active))) : isPlaceQ(Q) ? renderPlaceForm(Q, places.get(placeId(Q.active))) : renderPersonForm(Q, people.get(personId(Q.active))));
+const saveObj = Q => (isBookQ(Q) ? saveBook(Q) : isMovieQ(Q) ? saveMovie(Q) : isRecipeQ(Q) ? saveRecipe(Q) : isLinkQ(Q) ? saveLink(Q) : isPlaceQ(Q) ? savePlace(Q) : savePerson(Q));
 function wireObjects(Q) {
   const box = Q.obj;
   box.addEventListener('click', async e => {
@@ -5423,7 +5483,7 @@ function wireObjects(Q) {
       if (isNewObj(Q.active)) return closeTab(Q, Q.active);
       Q.edit = false; return paintPane(Q);
     }
-    if (b.classList.contains('pdelete')) return isRecipeQ(Q) ? deleteRecipe(Q) : isLinkQ(Q) ? deleteLink(Q) : isPlaceQ(Q) ? deletePlace(Q) : deletePerson(Q);
+    if (b.classList.contains('pdelete')) return isBookQ(Q) ? deleteBook(Q) : isMovieQ(Q) ? deleteMovie(Q) : isRecipeQ(Q) ? deleteRecipe(Q) : isLinkQ(Q) ? deleteLink(Q) : isPlaceQ(Q) ? deletePlace(Q) : deletePerson(Q);
     if (b.classList.contains('pphoto')) return box.querySelector('.pfile').click();
     if (b.classList.contains('pnophoto')) { Q.draft.photo = ''; return reform(Q); }
     if (b.classList.contains('addrow')) {
@@ -5658,7 +5718,16 @@ async function quickRecipe(raw) {
 }
 
 // ----- the Recipes page -----
-const stars = (n, cls = '') => (n ? `<span class="rcstars ${cls}" title="${n} of 5">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>` : '');
+// Ratings are 0 to 5 in half steps (3.5 = three and a half stars).
+const fmtRate = v => String(Math.floor(v) || (v % 1 ? '' : '0')) + (v % 1 ? '½' : '');
+const starRow = v => [1, 2, 3, 4, 5].map(i => `<span class="st${v >= i ? ' f' : v >= i - 0.5 ? ' h' : ''}">★</span>`).join('');
+const stars = (n, cls = '') => (n ? `<span class="rcstars ${cls}" title="${fmtRate(n)} of 5">${starRow(n)}</span>` : '');
+// Stars to tap: the left half of a star gives a half star. Tapping the rating it already has clears it.
+const rateBtns = (v, cls) => `<span class="rate5" role="group" aria-label="Your rating" data-v="${v || 0}" title="${v ? fmtRate(v) + ' of 5. Tap the left half of a star for a half star' : 'Tap the left half of a star for a half star'}">${[1, 2, 3, 4, 5].map(n => `<button class="rcstar ${cls}${v >= n ? ' f' : v >= n - 0.5 ? ' h' : ''}" data-n="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</span>`;
+const rateFrom = (e, b) => { const n = +b.dataset.n; if (!e.clientX && !e.clientY) return n; const r = b.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 ? n - 0.5 : n; };
+const paintRate = (g, v) => g.querySelectorAll('.rcstar').forEach(b => { const n = +b.dataset.n; b.classList.toggle('f', v >= n); b.classList.toggle('h', v < n && v >= n - 0.5); });
+document.addEventListener('mousemove', e => { const b = e.target.closest?.('.rate5 .rcstar'); if (b) paintRate(b.parentNode, rateFrom(e, b)); });
+document.addEventListener('mouseout', e => { const g = e.target.closest?.('.rate5'); if (g && !g.contains(e.relatedTarget)) paintRate(g, +g.dataset.v || 0); });
 function recipeMeta(o) {
   const t = recipeTime(o), k = kcalPortion(o);
   return [t != null ? fmtMin(t) : '', o.servings ? plural(o.servings, 'serving') : '', k != null ? `${fmtNum(k, 0)} kcal${o.portions && o.portions !== o.servings ? ' a portion' : ''}` : ''].filter(Boolean).join(' · ');
@@ -5733,7 +5802,7 @@ function renderRecipe(Q) {
   Q.obj.innerHTML = `<article class="pview recipe${S.cook ? ' cooking' : ''}">
     ${o.photo ? `<div class="rchero"><img src="${esc(api.fileUrl(o.photo))}" alt=""></div>` : ''}
     <div class="phead"><div class="pname"><h1>${esc(o.name)}</h1><p class="sub">${o.url ? `<a${go}>${esc(o.site || webLabel(o.url))}</a>` : ''}${o.author ? `${o.url ? ' · ' : ''}by ${esc(o.author)}` : ''}${!o.url && !o.author ? 'Recipe' : ''}</p>
-      <div class="rcrate"><span class="rcstarsin" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(n => `<button class="rcstar${n <= o.rating ? ' on' : ''}" data-n="${n}" aria-label="${n} star${n > 1 ? 's' : ''}" title="${n === o.rating ? 'Clear rating' : 'Rate ' + n}">★</button>`).join('')}</span>${madeTxt ? `<small class="rcmuted">${madeTxt}</small>` : ''}</div></div>
+      <div class="rcrate">${rateBtns(o.rating, 'rcrstar')}${madeTxt ? `<small class="rcmuted">${madeTxt}</small>` : ''}</div></div>
       <button class="rcfav${o.fav ? ' on' : ''}" aria-pressed="${o.fav}" title="${o.fav ? 'Remove from favorites' : 'Add to favorites'}">${o.fav ? '★' : '☆'}</button>
       <button class="rcmade${madeToday ? ' on' : ''}" title="${madeToday ? 'Take back today' : 'Log that you made this today'}">${madeToday ? 'Made today ✓' : 'I made this'}</button>
       ${o.url ? `<a class="lopen rcsrc"${go}>Source</a>` : ''}<button class="pedit">Edit</button></div>
@@ -5993,7 +6062,7 @@ function wireRecipes(Q) {
     if (b.classList.contains('rcmul')) return setServ(o, baseServ(o) * +b.dataset.k);
     if (b.classList.contains('rcreset')) return setServ(o, baseServ(o));
     if (b.classList.contains('rcporreset')) return patchSoon(o.id, { portions: null });
-    if (b.classList.contains('rcstar')) { const n = +b.dataset.n; return patchRecipe(o.id, { rating: o.rating === n ? 0 : n }); }
+    if (b.classList.contains('rcstar')) { const n = rateFrom(e, b); return patchRecipe(o.id, { rating: o.rating === n ? 0 : n }); }
     if (b.classList.contains('rcfav')) return patchRecipe(o.id, { fav: !o.fav });
     if (b.classList.contains('rcmade')) { const t = localDate(); return patchRecipe(o.id, x => ({ made: (x.made || []).includes(t) ? x.made.filter(d => d !== t) : [...(x.made || []), t] })).then(s => s && s.made.includes(t) && toast(`Logged ${s.name} for today.`)); }
     if (b.classList.contains('rccook')) return setCook(Q, !Q.rc.cook);
@@ -6015,6 +6084,881 @@ function wireRecipes(Q) {
   }, true);
   box.addEventListener('submit', e => { if (on() && e.target.classList.contains('rcadd')) { e.preventDefault(); e.stopImmediatePropagation(); importRecipe(e.target.querySelector('.rcaddq').value, { input: e.target.querySelector('.rcaddq') }); } }, true);
   box.addEventListener('paste', e => { const t = e.target; if (on() && t.classList?.contains('rcaddq')) setTimeout(() => { if (webUrl(t.value.trim())) importRecipe(t.value, { input: t }); }, 0); });
+}
+
+// ---------- Movies ----------
+// A movie is made from its name: the server looks it up (TMDB with a key, else Wikipedia and Wikidata; see movies.js)
+// and brings in the year, poster, genres, director, cast, runtime and a summary. A pasted address (IMDb, TMDB,
+// Wikipedia, Letterboxd…) works too. What is yours: status (watchlist or watched), the days you watched it,
+// your stars, tags and notes.
+const blankMovie = () => ({ name: '', poster: '', backdrop: '', url: '', site: '', originalTitle: '', year: null, released: '', runtime: null, genres: [], directors: [], writers: [], cast: [], countries: [], language: '', rated: '', tagline: '', description: '', score: null, scoreOf: '', imdb: '', tmdb: '', wikidata: '', wiki: '', trailer: '', status: '', own: '', formats: [], rating: 0, fav: false, watched: [], tags: [], notes: '' });
+const MV_STATUS = { want: 'Want to watch', watched: 'Watched' };
+// Your copy of it, apart from watching: on your wish list, or in your collection (and in which formats).
+const MV_OWN = { want: 'Want it', own: 'Own it' };
+const MV_FORMATS = ['4K', 'Blu-ray', 'DVD', 'Digital'];
+// The fields a lookup fills in. The rest (status, watched, stars, tags, notes, files) are yours and never replaced.
+const MV_LOOKED = ['poster', 'backdrop', 'url', 'site', 'originalTitle', 'year', 'released', 'runtime', 'genres', 'directors', 'writers', 'cast', 'countries', 'language', 'rated', 'tagline', 'description', 'score', 'scoreOf', 'imdb', 'tmdb', 'wikidata', 'wiki', 'trailer'];
+let mvFind = null; // the open movie finder
+let mvSrc = null;  // where details come from: { source, tmdb: { set, fromEnv } }
+const mvPending = new Map(); // movie id -> saves on their way, so server echoes don't undo quick taps
+const isMovieQ = Q => Q.active === '@movies' || Q.active === '@movie/new' || !!movieId(Q.active);
+const mvTitle = o => o.name + (o.year && !String(o.name).includes(`(${o.year})`) ? ` (${o.year})` : '');
+const mvLooked = o => !!(o.year || o.description || o.poster || o.directors?.length);
+const mvCanLook = () => !!api.movieSearch;
+// The same film already saved: matched by its TMDB, IMDb or Wikidata id, or its web address.
+function movieSame(r, notId) {
+  const k = r.url ? linkKey(r.url) : '';
+  return [...movies.values()].find(o => o.id !== notId && ((r.tmdb && o.tmdb === r.tmdb) || (r.imdb && o.imdb === r.imdb) || (r.wikidata && o.wikidata === r.wikidata) || (k && o.url && linkKey(o.url) === k))) || null;
+}
+// A name nothing else in the workspace answers to, so [[name]] opens this movie. Remakes get their year: "Dune (2021)".
+function uniqueMovieName(n, year, id) {
+  const busy = x => (r => !!r && r !== (id && moviePath(id)))(getIdx().res(x));
+  n = linkName(n) || 'Movie';
+  if (!busy(n)) return n;
+  if (year && !busy(`${n} (${year})`)) return `${n} (${year})`;
+  let i = 1; while (busy(`${n} ${++i}`));
+  return `${n} ${i}`;
+}
+
+// ----- saving small changes (status, stars, watched) -----
+async function patchMovie(id, change) {
+  const o = movies.get(id); if (!o) return;
+  const next = { ...o, ...(typeof change === 'function' ? change(o) : change) };
+  movies.set(id, next); repaintMovies();
+  mvPending.set(id, (mvPending.get(id) || 0) + 1);
+  let base = o, saved = null;
+  for (let tries = 0; tries < 2 && !saved; tries++) {
+    try { saved = await api.saveObject({ ...base, ...(typeof change === 'function' ? change(base) : change), type: 'movie', base: base.mtime }); }
+    catch (e) { if (e.message === 'conflict' && e.remote) { base = e.remote; continue; } toast('Could not save: ' + e.message); break; }
+  }
+  mvPending.set(id, mvPending.get(id) - 1);
+  if (!mvPending.get(id)) { if (saved) movies.set(id, saved); else try { const r = await api.getObject(id); if (r) movies.set(id, r); } catch {} repaintMovies(); }
+  return saved;
+}
+function repaintMovies() {
+  renderObjList();
+  for (const Q of panes) if ((Q.active === '@movies' || movieId(Q.active)) && !Q.edit && !typing(Q.obj)) paintPane(Q);
+}
+function moviesChanged() {
+  invalidate();
+  for (const R of panes) { R.rich?.refreshLinks(); if (isObj(R.active) && !R.edit) paintPane(R); }
+  renderSide();
+}
+
+// ----- looking a movie up -----
+// The details of one search result ({ ref }) or of a web address ({ url }), with the poster already saved.
+async function readMovie(b) {
+  if (!mvCanLook()) throw new Error('Looking movies up works when CortexUI runs on its server');
+  return api.movieImport(b);
+}
+function applyMovie(d, r) {
+  for (const k of MV_LOOKED) { const v = r[k]; if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) d[k] = Array.isArray(v) ? v.slice() : v; }
+}
+// The best result for what was typed: the same title (and year, if one was typed), else the first.
+function bestMovie(results, typed) {
+  const m = String(typed).trim().match(/^(.+?)[\s,]*\(?((?:18|19|20)\d\d)\)?$/), q = (m ? m[1] : typed).trim().toLowerCase(), y = m ? +m[2] : null;
+  const norm = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return results.find(x => norm(x.title) === norm(q) && (!y || x.year === y)) || (y && results.find(x => x.year === y)) || results.find(x => norm(x.title) === norm(q)) || results[0] || null;
+}
+// Saves a movie from a lookup result and opens it (or not). raw: what was typed or pasted; name: keep this name.
+async function addMovie(look, { name, openIt = true, status = '' } = {}) {
+  let r; try { r = await readMovie(look); } catch (e) { toast('Could not look that movie up: ' + e.message); return null; }
+  const dup = movieSame(r);
+  if (dup && !name) { toast(`${mvTitle(dup)} is already in Movies.`, 'Open it', () => open(moviePath(dup.id))); if (openIt) open(moviePath(dup.id)); return dup; }
+  const d = blankMovie(); applyMovie(d, r); d.status = status;
+  d.name = name || uniqueMovieName(r.name || 'Movie', r.year);
+  let saved; try { saved = await api.saveObject({ ...d, type: 'movie' }); } catch (e) { toast('Could not save: ' + e.message); return null; }
+  movies.set(saved.id, saved); moviesChanged();
+  if (openIt) open(moviePath(saved.id));
+  toast(r.found === false ? `Saved ${saved.name}, but that page has no movie details CortexUI can read. Add them with Edit.` : `Added ${mvTitle(saved)}${saved.directors?.length ? ' by ' + saved.directors[0] : ''}.`, openIt ? '' : 'Open it', () => open(moviePath(saved.id)));
+  return saved;
+}
+// From the / menu or [[ in a note: the movie keeps the name typed (the link says it), and gets the best match's details.
+async function quickMovie(raw) {
+  raw = raw.trim();
+  if (isWebAddr(raw)) return addMovie({ url: webUrl(raw) }, { openIt: false });
+  const plain = async why => {
+    let saved; try { saved = await api.saveObject({ ...blankMovie(), type: 'movie', name: raw }); } catch (e) { return toast(`Could not add ${raw}: ${e.message}`); }
+    movies.set(saved.id, saved); moviesChanged();
+    toast(`Added ${saved.name} to Movies${why ? ` (${why})` : ''}.`, 'Add details', () => open(moviePath(saved.id)));
+  };
+  if (!mvCanLook()) return plain('');
+  let res; try { res = await api.movieSearch(raw); } catch (e) { return plain('could not look it up: ' + e.message); }
+  const best = bestMovie(res.results || [], raw);
+  if (!best) return plain('no movie of that name was found');
+  return addMovie({ ref: best.ref }, { name: raw, openIt: false });
+}
+
+// ----- the movie finder: type a name, pick the right film -----
+// onPick(result) gets the chosen search result; onPlain(name), if given, saves the name without details.
+function movieFinder(q, { title = 'Add a movie', onPick, onPlain } = {}) {
+  mvFind?.close();
+  const box = document.createElement('div'); box.className = 'modal'; box.id = 'mvfind';
+  box.innerHTML = `<div class="box mvfbox" role="dialog" aria-label="${esc(title)}"><h2>${esc(title)}</h2>
+    <form class="mvfq" novalidate><input type="search" class="mvfin" value="${esc(q || '')}" placeholder="Movie name, like Dune or Dune 2021" aria-label="Movie name" autocomplete="off"><button class="primary" type="submit">Search</button></form>
+    <div class="mvfres" aria-live="polite"></div>
+    <div class="row">${onPlain ? '<button type="button" class="mvfplain">Save the name without details</button>' : ''}<button type="button" class="mvfx">Cancel</button></div></div>`;
+  document.body.append(box);
+  const st = { seq: 0, results: [] }, res = box.querySelector('.mvfres'), input = box.querySelector('.mvfin');
+  const close = () => { box.remove(); document.removeEventListener('keydown', key, true); if (mvFind === F) mvFind = null; };
+  const guard = guardModal(box, close, () => false);
+  const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); guard.esc(e); } };
+  document.addEventListener('keydown', key, true);
+  const go = async () => {
+    const v = input.value.trim(); if (!v) return input.focus();
+    const n = ++st.seq; res.innerHTML = '<p class="mvfmsg">Looking…</p>';
+    let r; try { r = await api.movieSearch(v); } catch (e) { if (n === st.seq) res.innerHTML = `<p class="mvfmsg bad">Could not look it up: ${esc(e.message)}</p>`; return; }
+    if (n !== st.seq) return;
+    st.results = r.results || [];
+    res.innerHTML = st.results.length ? `<ul class="mvflist">${st.results.map((x, i) => `<li><button type="button" class="mvfpick" data-i="${i}">${x.poster ? `<img src="${esc(x.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="mvfnone"><svg><use href="#i-movie"/></svg></span>'}<span><b>${esc(x.title)}${x.year ? ` <small>${x.year}</small>` : ''}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}${x.overview ? `<small class="mvfov">${esc(x.overview)}</small>` : ''}</span></button></li>`).join('')}</ul>`
+      + `<p class="mvfsrc">From ${r.source === 'tmdb' ? 'TMDB' : 'Wikipedia'}</p>`
+      : `<p class="mvfmsg">No movie called “${esc(v)}” was found. Check the spelling, or try its original title.</p>`;
+  };
+  box.addEventListener('submit', e => { e.preventDefault(); go(); });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.classList.contains('mvfx')) return close();
+    if (b.classList.contains('mvfplain')) { const v = input.value.trim(); if (!v) return input.focus(); close(); return onPlain(v); }
+    if (b.classList.contains('mvfpick')) { const x = st.results[+b.dataset.i]; if (!x) return; close(); onPick(x, input.value.trim()); }
+  });
+  const F = { close };
+  mvFind = F;
+  setTimeout(() => { input.focus(); input.select(); });
+  if (q) go();
+  return F;
+}
+// The Movies page's add box: an address imports at once; a name opens the finder.
+function addMovieFrom(raw, input) {
+  raw = String(raw || '').trim(); if (!raw) return input?.focus();
+  if (isWebAddr(raw)) { if (input) input.value = ''; toast('Reading that page…'); return addMovie({ url: webUrl(raw) }); }
+  if (!mvCanLook()) return movieByName(raw).then(() => { if (input) input.value = ''; });
+  movieFinder(raw, {
+    onPick: x => { if (input) input.value = ''; toast(`Getting the details of ${x.title}…`); addMovie({ ref: x.ref }); },
+    onPlain: v => { if (input) input.value = ''; movieByName(v, true); }
+  });
+}
+async function movieByName(name, openIt = true) {
+  if (!okName(name)) return toast('A name cannot contain [ ] | # or ^.');
+  let saved; try { saved = await api.saveObject({ ...blankMovie(), type: 'movie', name: uniqueMovieName(name) }); } catch (e) { return toast('Could not save: ' + e.message); }
+  movies.set(saved.id, saved); moviesChanged();
+  if (openIt) open(moviePath(saved.id));
+}
+// Look a saved movie up again (or for the first time): the picked film's details replace the looked-up ones.
+function relookMovie(Q, o) {
+  movieFinder(o.name.replace(/\s*\((\d{4})\)$/, ' $1'), {
+    title: mvLooked(o) ? 'Find the right movie' : 'Find this movie’s details',
+    onPick: async x => {
+      toast(`Getting the details of ${x.title}…`);
+      let r; try { r = await readMovie({ ref: x.ref }); } catch (e) { return toast('Could not look that movie up: ' + e.message); }
+      const dup = movieSame(r, o.id);
+      if (dup) return toast(`That film is already saved as ${mvTitle(dup)}.`, 'Open it', () => open(moviePath(dup.id)));
+      const keep = MV_LOOKED.reduce((a, k) => (a[k] = blankMovie()[k], a), {});
+      await patchMovie(o.id, x2 => { const d = { ...x2, ...keep }; applyMovie(d, r); return d; });
+      toast(`Filled in ${mvTitle(movies.get(o.id) || o)}.`);
+    }
+  });
+}
+
+// ----- the Movies page -----
+function mvMeta(o) { return [o.year, o.runtime ? fmtMin(o.runtime) : '', o.genres?.slice(0, 2).join(', ')].filter(Boolean).join(' · '); }
+function mvHits(q, pq, cur) {
+  if (q.startsWith('#')) return '';
+  return [...movies.values()].filter(o => [o.name, o.originalTitle, o.year, ...(o.directors || []), ...(o.cast || []), ...(o.genres || []), ...(o.tags || [])].join(' ').toLowerCase().includes(pq)).slice(0, 30)
+    .map(o => `<button class="file hit movie${moviePath(o.id) === cur ? ' on' : ''}" data-p="${esc(moviePath(o.id))}"><b>${esc(o.name)}</b><small>Movie${o.year ? ' · ' + o.year : ''}${o.directors?.length ? ' · ' + esc(o.directors[0]) : ''}</small></button>`).join('');
+}
+function renderMovies(Q) {
+  const order = { want: 0, '': 1, watched: 2 };
+  const list = [...movies.values()].sort((a, b) => (b.fav - a.fav) || (order[a.status] - order[b.status]) || (b.created || 0) - (a.created || 0) || cmp(a.name, b.name));
+  const count = new Map(); for (const o of list) for (const t of new Set([MV_STATUS[o.status], MV_OWN[o.own], ...(o.genres || []), ...(o.tags || [])].filter(Boolean))) count.set(t, (count.get(t) || 0) + 1);
+  const st = [...Object.values(MV_STATUS), ...Object.values(MV_OWN)].filter(t => count.has(t));
+  const tags = [...count].filter(x => !st.includes(x[0])).sort((a, b) => b[1] - a[1] || cmp(a[0], b[0])).slice(0, 24).map(x => x[0]);
+  Q.pcat ??= ''; if (Q.pcat && Q.pcat !== '★' && !count.has(Q.pcat)) Q.pcat = '';
+  const favs = list.filter(o => o.fav).length;
+  const card = o => {
+    const hay = [o.name, o.originalTitle, o.year, o.description, MV_OWN[o.own], ...(o.formats || []), ...(o.genres || []), ...(o.directors || []), ...(o.cast || []), ...(o.tags || [])].join(' ').toLowerCase();
+    const t = [MV_STATUS[o.status], MV_OWN[o.own], ...(o.genres || []), ...(o.tags || [])].filter(Boolean); if (o.fav) t.push('★');
+    const thumb = o.poster ? `<span class="mvthumb"><img src="${esc(api.fileUrl(o.poster))}" alt="" loading="lazy"></span>` : `<span class="mvthumb none"><svg><use href="#i-movie"/></svg><b>${esc(o.name)}</b></span>`;
+    const badge = o.status === 'watched' ? '<span class="mvbadge watched" title="Watched">✓</span>' : o.status === 'want' ? '<span class="mvbadge want" title="On your watchlist">Watchlist</span>' : '';
+    return `<button class="card mvcard" data-p="${esc(moviePath(o.id))}" data-s="${esc(hay)}" data-t="${esc(t.join('\n'))}">${thumb}${badge}${o.fav ? '<span class="rcfavb" title="Favorite">★</span>' : ''}<span class="cbody"><b>${esc(o.name)}</b>${o.own ? `<small class="mvownc ${o.own}">${o.own === 'own' ? 'Owned' + (o.formats?.length ? ' · ' + esc(o.formats.join(', ')) : '') : 'Want it'}</small>` : ''}${mvMeta(o) ? `<small>${esc(mvMeta(o))}</small>` : ''}${o.rating ? stars(o.rating) : ''}</span></button>`;
+  };
+  Q.obj.innerHTML = `<div class="ohead"><div class="otitle"><h1>Movies</h1><p class="sub">${list.length ? `${plural(list.length, 'movie')}${count.get(MV_STATUS.want) ? ` · ${count.get(MV_STATUS.want)} on your watchlist` : ''}` : 'No movies yet'}</p></div>`
+    + (list.length ? `<label class="osearch"><svg><use href="#i-find"/></svg><input type="search" placeholder="Search titles, people and genres" value="${esc(Q.pq)}" aria-label="Search movies"></label>` : '')
+    + (mvCanLook() ? `<button class="mvsrcb" title="Where movie details come from">Details: ${mvSrc?.source === 'tmdb' ? 'TMDB' : 'Wikipedia'}</button>` : '')
+    + `<button class="primary newmv"><svg><use href="#i-plus"/></svg>New movie</button></div>`
+    + `<form class="ladd mvadd" novalidate><svg><use href="#i-movie"/></svg><input class="mvaddq" type="text" placeholder="${mvCanLook() ? 'Type a movie name to look it up, or paste an IMDb, Letterboxd or Wikipedia address' : 'Type a movie name'}" aria-label="Movie name to add" autocomplete="off"><button class="primary" type="submit">${mvCanLook() ? 'Find' : 'Add'}</button></form>`
+    + (tags.length || favs || st.length ? `<div class="catbar" role="group" aria-label="Filter movies"><button class="catf${Q.pcat ? '' : ' on'}" data-cat="">All</button>${st.map(t => `<button class="catf${Q.pcat === t ? ' on' : ''}" data-cat="${esc(t)}">${esc(t)} <small>${count.get(t)}</small></button>`).join('')}${favs ? `<button class="catf${Q.pcat === '★' ? ' on' : ''}" data-cat="★">★ Favorites <small>${favs}</small></button>` : ''}${tags.map(t => `<button class="catf${Q.pcat === t ? ' on' : ''}" data-cat="${esc(t)}">${esc(t)} <small>${count.get(t)}</small></button>`).join('')}</div>` : '')
+    + (list.length ? `<div class="cards movies">${list.map(card).join('')}</div><p class="none nomatch" hidden>No movie matches that.</p>`
+      : `<div class="oempty"><svg class="big"><use href="#i-movie"/></svg><p>Keep the movies you want to see and the ones you have seen. Type a name above and CortexUI brings in the poster, year, director, cast, runtime and a summary. Mark what is on your watchlist, log when you watched it, and rate it. Type <code>/movie</code> in any note to add one without leaving it, and mention one with <code>[[its name]]</code>.</p></div>`);
+  filterCards(Q);
+  if (mvCanLook() && !mvSrc) api.movieLookup().then(r => { mvSrc = r; if (Q.active === '@movies' && !Q.edit) Q.obj.querySelector('.mvsrcb')?.replaceChildren(`Details: ${r.source === 'tmdb' ? 'TMDB' : 'Wikipedia'}`); }).catch(() => {});
+}
+// Settings for the lookup: Wikipedia needs nothing; a free TMDB key gives better posters, cast and scores.
+async function movieSourceDialog() {
+  try { mvSrc = await api.movieLookup(); } catch (e) { return toast('Could not read the setting: ' + e.message); }
+  const box = document.createElement('div'); box.className = 'modal'; box.id = 'mvsrc';
+  box.innerHTML = `<div class="box mvsbox" role="dialog" aria-label="Movie details"><h2>Where movie details come from</h2>
+    <p class="hint">${mvSrc.source === 'tmdb' ? 'Movies are looked up on <b>TMDB</b> (The Movie Database).' : 'Movies are looked up on <b>Wikipedia</b> and Wikidata. That needs no account.'}</p>
+    <p class="hint">For sharper posters, the full cast, age ratings, trailers and scores, add a free TMDB API key: sign up at themoviedb.org, then go to Settings → API and copy the API key (or the API read access token).</p>
+    ${mvSrc.tmdb.fromEnv ? '<p class="hint">A TMDB key is set on the server (CORTEXUI_TMDB_API_KEY). A key saved here is used instead.</p>' : ''}
+    <label class="mvskey">TMDB API key<input type="password" class="mvskin" placeholder="${mvSrc.tmdb.set ? 'A key is saved. Paste a new one to replace it' : 'Paste the key here'}" autocomplete="off" spellcheck="false"></label>
+    <p class="hint small">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    <div class="row">${mvSrc.tmdb.set && !mvSrc.tmdb.fromEnv ? '<button type="button" class="mvsclear">Use Wikipedia instead</button>' : ''}<button type="button" class="mvsx">Cancel</button><button type="button" class="primary mvsgo">Save</button></div></div>`;
+  document.body.append(box);
+  const close = () => { box.remove(); document.removeEventListener('keydown', key, true); };
+  const guard = guardModal(box, close);
+  const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); guard.esc(e); } };
+  document.addEventListener('keydown', key, true);
+  const save = async (k, b) => {
+    b.disabled = true;
+    try { mvSrc = await api.movieLookup(k); } catch (e) { b.disabled = false; return toast(e.message); }
+    close(); for (const Q of panes) if (Q.active === '@movies' && !Q.edit) paintPane(Q);
+    toast(mvSrc.source === 'tmdb' ? 'Movies are looked up on TMDB now.' : 'Movies are looked up on Wikipedia now.');
+  };
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.classList.contains('mvsx')) return close();
+    if (b.classList.contains('mvsclear')) return save('', b);
+    if (b.classList.contains('mvsgo')) { const k = box.querySelector('.mvskin').value.trim(); if (!k) return close(); b.textContent = 'Checking the key…'; return save(k, b); }
+  });
+  box.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('mvskin')) { e.preventDefault(); box.querySelector('.mvsgo').click(); } });
+  setTimeout(() => box.querySelector('.mvskin').focus());
+}
+
+// ----- one movie's page -----
+// A name in the credits opens that person when they are in People.
+function mvPeople(l) {
+  return (l || []).map(n => { const r = getIdx().res(n); return r && personId(r) ? `<button class="mvp linked" data-p="${esc(r)}">${esc(n)}</button>` : `<span class="mvp">${esc(n)}</span>`; }).join('');
+}
+function renderMovie(Q) {
+  const o = movies.get(movieId(Q.active));
+  if (!o && Q.active !== '@movie/new') { Q.obj.innerHTML = '<div class="oempty"><p>This movie is not here any more. It may have been deleted in another window.</p><button class="primary" data-p="@movies">Back to Movies</button></div>'; return; }
+  if (Q.edit || !o) return renderMovieForm(Q, o);
+  const me = moviePath(o.id), w = o.watched || [], todayS = localDate(), today_ = w.includes(todayS);
+  const day = d => (d === todayS ? 'today' : new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.slice(0, 4) === todayS.slice(0, 4) ? undefined : 'numeric' }));
+  const sub = [o.originalTitle, o.rated, o.runtime ? fmtMin(o.runtime) : '', (o.genres || []).join(', ')].filter(Boolean);
+  const ext = [o.imdb && ['IMDb', `https://www.imdb.com/title/${o.imdb}/`], o.tmdb && ['TMDB', `https://www.themoviedb.org/movie/${o.tmdb}`], o.wiki && ['Wikipedia', o.url && /wikipedia\.org/.test(o.url) ? o.url : `https://en.wikipedia.org/wiki/${encodeURIComponent(o.wiki.replace(/ /g, '_'))}`],
+    o.url && !/imdb\.com|themoviedb\.org|wikipedia\.org/.test(o.url) && [o.site || webLabel(o.url), o.url]].filter(Boolean);
+  const facts = [['Directed by', mvPeople(o.directors)], ['Written by', mvPeople(o.writers)], ['Released', o.released ? esc(new Date(o.released + 'T12:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })) : ''],
+    ['Country', esc((o.countries || []).join(', '))], ['Language', esc(o.language || '')]].filter(x => x[1]);
+  Q.obj.innerHTML = `<article class="pview movie">
+    ${o.backdrop ? `<div class="mvhero"><img src="${esc(api.fileUrl(o.backdrop))}" alt=""></div>` : ''}
+    <div class="mvtop${o.backdrop ? ' onhero' : ''}">
+      <div class="mvposter">${o.poster ? `<img src="${esc(api.fileUrl(o.poster))}" alt="Poster of ${esc(o.name)}">` : `<span class="mvthumb none"><svg><use href="#i-movie"/></svg></span>`}</div>
+      <div class="mvmain">
+        <div class="phead"><div class="pname"><h1>${esc(o.name)}${o.year && !o.name.includes(`(${o.year})`) ? ` <span class="mvyear">${o.year}</span>` : ''}</h1>${sub.length ? `<p class="sub">${sub.map(esc).join(' · ')}</p>` : ''}</div>
+          <button class="rcfav mvfav${o.fav ? ' on' : ''}" aria-pressed="${o.fav}" title="${o.fav ? 'Remove from favorites' : 'Add to favorites'}">${o.fav ? '★' : '☆'}</button><button class="pedit">Edit</button></div>
+        ${o.tagline ? `<p class="mvtag">${esc(o.tagline)}</p>` : ''}
+        <div class="mvacts"><span class="mvst" role="group" aria-label="Status">${Object.entries(MV_STATUS).map(([k, l]) => `<button class="mvstb${o.status === k ? ' on' : ''}" data-st="${k}" aria-pressed="${o.status === k}">${k === 'want' ? '＋ ' : '✓ '}${l}</button>`).join('')}</span>
+          <button class="mvlog${today_ ? ' on' : ''}" title="${today_ ? 'Take back today' : 'Log that you watched it today'}">${today_ ? 'Watched today ✓' : 'I watched it today'}</button>
+          <span class="mvst mvowng" role="group" aria-label="Collection">${Object.entries(MV_OWN).map(([k, l]) => `<button class="mvownb${o.own === k ? ' on' : ''}" data-own="${k}" aria-pressed="${o.own === k}">${k === 'want' ? '♡ ' : '▣ '}${l}</button>`).join('')}</span>
+          ${o.trailer ? `<a class="mvtrailer" href="${esc(o.trailer)}" target="_blank" rel="noopener noreferrer">▶ Trailer</a>` : ''}</div>
+        ${o.own === 'own' ? `<div class="mvfmts" role="group" aria-label="Formats you own"><small>Formats</small>${[...new Set([...MV_FORMATS, ...(o.formats || [])])].map(f => `<button class="mvfmt${(o.formats || []).includes(f) ? ' on' : ''}" data-f="${esc(f)}" aria-pressed="${(o.formats || []).includes(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
+        <div class="rcrate">${rateBtns(o.rating, 'mvstar')}
+          ${o.score != null ? `<span class="mvscore" title="Score on ${esc(o.scoreOf || 'the source')}"><b>${esc(fmtNum(o.score, 1))}</b>/10 <small>${esc(o.scoreOf || '')}</small></span>` : ''}
+          ${w.length ? `<small class="rcmuted">Watched ${w.length === 1 ? 'once' : w.length === 2 ? 'twice' : w.length + ' times'}, last ${esc(day(w.at(-1)))}</small>` : ''}</div>
+        ${o.description ? `<p class="rcdesc mvdesc">${esc(o.description)}</p>` : ''}
+        ${facts.length ? `<dl class="mvfacts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}
+        ${ext.length ? `<p class="mvext">${ext.map(([l, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(l)} ↗</a>`).join('')}</p>` : ''}
+        ${!mvLooked(o) && mvCanLook() ? `<div class="mvnone"><p>No details yet.</p><button class="primary mvrelook">Find this movie’s details</button></div>` : ''}
+      </div>
+    </div>
+    ${o.cast?.length ? `<section class="psec wide mvcast"><h3>Cast</h3><div class="mvpeople">${mvPeople(o.cast)}</div></section>` : ''}
+    ${o.tags?.length ? `<div class="pchips rctags">${o.tags.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}
+    ${o.notes?.trim() ? `<section class="psec wide rcnotes"><h3>Notes</h3><div class="md">${renderMd(o.notes)}</div></section>` : ''}
+    ${w.length > 1 ? `<section class="psec wide mvdays"><h3>Watched on</h3><p>${w.slice().reverse().map(d => `<button class="chip mvday" data-p="${esc(dailyPath(d))}">${esc(day(d))}</button>`).join('')}</p></section>` : ''}
+    ${placeTasks(o, me)}
+    ${objFiles(o)}
+    ${linkMentions(o, me)}</article>`;
+  Q.obj.querySelectorAll('.md').forEach(decorate);
+}
+
+// ----- the movie form -----
+function renderMovieForm(Q, o) {
+  const d = (Q.draft ??= (x => ({ ...x, castText: (x.cast || []).join('\n'), year: x.year ?? '', runtime: x.runtime ?? '', score: x.score ?? '' }))({ ...blankMovie(), ...structuredClone(o || {}) }));
+  const v = k => esc(d[k] ?? '');
+  Q.formBusy = true; setTimeout(() => { Q.formBusy = false; });
+  const chips = (k, ph) => `<div class="chips" data-chips="${k}">${(d[k] || []).map((x, i) => `<span class="chip">${esc(x)}<button type="button" class="delchip" data-i="${i}" aria-label="Remove">×</button></span>`).join('')}<input class="chipin" placeholder="${ph}" aria-label="${ph}"></div>`;
+  Q.obj.innerHTML = `<form class="pform mvform" novalidate>
+    <div class="ohead"><div class="otitle"><h1>${o ? 'Edit ' + esc(o.name) : 'New movie'}</h1></div>${mvCanLook() ? `<button type="button" class="mvflook"${Q.mvbusy ? ' disabled' : ''}>${Q.mvbusy ? 'Getting details…' : 'Look up details'}</button>` : ''}<button type="button" class="pcancel">Cancel</button><button type="submit" class="primary">Save</button></div>
+    <div class="frow mvpic">${d.poster ? `<img src="${esc(api.fileUrl(d.poster))}" alt="">` : '<span class="mvthumb none"><svg><use href="#i-movie"/></svg></span>'}<div class="pbtns"><button type="button" class="mvphoto">${d.poster ? 'Change poster' : 'Add a poster'}</button>${d.poster ? '<button type="button" class="mvnophoto pnophoto">Remove poster</button>' : ''}</div><input type="file" class="mvfile" accept="image/*" hidden></div>
+    <div class="fgrid">
+      <label>Title<input data-k="name" value="${v('name')}" autocomplete="off" required placeholder="Arrival"></label>
+      <label>Year<input data-k="year" inputmode="numeric" value="${v('year')}" placeholder="2016" autocomplete="off"></label>
+      <label>Status<select data-k="status"><option value="">Not set</option>${Object.entries(MV_STATUS).map(([k, l]) => `<option value="${k}"${d.status === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Collection<select data-k="own"><option value="">Not set</option>${Object.entries(MV_OWN).map(([k, l]) => `<option value="${k}"${d.own === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Runtime <small>minutes</small><input data-k="runtime" inputmode="numeric" value="${v('runtime')}" placeholder="116" autocomplete="off"></label>
+      <label>Released<input data-k="released" type="date" value="${v('released')}"></label>
+      <label>Rated<input data-k="rated" value="${v('rated')}" placeholder="PG-13" autocomplete="off"></label>
+      <label>Original title<input data-k="originalTitle" value="${v('originalTitle')}" autocomplete="off"></label>
+      <label>Language<input data-k="language" value="${v('language')}" autocomplete="off"></label>
+      <label>Score <small>out of 10</small><input data-k="score" inputmode="decimal" value="${v('score')}" autocomplete="off"></label>
+      <label>Score from<input data-k="scoreOf" value="${v('scoreOf')}" placeholder="TMDB, IMDb…" autocomplete="off"></label>
+    </div>
+    <fieldset><legend>Genres</legend>${chips('genres', 'Type a genre and press Enter')}</fieldset>
+    <fieldset><legend>Directed by</legend>${chips('directors', 'Type a name and press Enter')}</fieldset>
+    <fieldset><legend>Written by</legend>${chips('writers', 'Type a name and press Enter')}</fieldset>
+    <label class="full">Tagline<input data-k="tagline" value="${v('tagline')}" autocomplete="off"></label>
+    <label class="full">Summary<textarea data-k="description" rows="4">${v('description')}</textarea></label>
+    <label class="full">Cast <small>one per line, top billing first</small><textarea data-k="castText" rows="6">${v('castText')}</textarea></label>
+    <div class="fgrid">
+      <label>Web address <small>where the details are from</small><input data-k="url" type="url" inputmode="url" value="${v('url')}" autocomplete="off" placeholder="https://…"></label>
+      <label>Trailer<input data-k="trailer" type="url" inputmode="url" value="${v('trailer')}" autocomplete="off" placeholder="https://www.youtube.com/…"></label>
+      <label>IMDb id<input data-k="imdb" value="${v('imdb')}" autocomplete="off" placeholder="tt1234567"></label>
+    </div>
+    <fieldset><legend>Formats you own</legend>${chips('formats', '4K, Blu-ray, DVD, Digital… press Enter')}</fieldset>
+    <fieldset><legend>Tags</legend>${chips('tags', 'Type a tag and press Enter')}</fieldset>
+    <label class="full">Notes<textarea data-k="notes" rows="4" placeholder="What you thought, who you saw it with… Markdown and [[links]] work here">${v('notes')}</textarea></label>
+    ${o ? '<div class="dzone"><button type="button" class="pdelete">Delete this movie</button></div>' : ''}
+  </form>`;
+  if (!o && !d.name) setTimeout(() => Q.obj.querySelector('[data-k=name]')?.focus());
+}
+// Look up the title in the form and fill in its details; status, stars, tags and notes stay as they are.
+function lookIntoForm(Q) {
+  const d = Q.draft; if (!d || Q.mvbusy) return;
+  const q = [String(d.name || '').trim(), String(d.year || '').trim()].filter(Boolean).join(' ');
+  movieFinder(q, {
+    title: 'Find the movie', onPick: async x => {
+      Q.mvbusy = true; reform(Q);
+      let r; try { r = await readMovie({ ref: x.ref }); } catch (e) { toast('Could not look that movie up: ' + e.message); }
+      Q.mvbusy = false;
+      if (Q.draft !== d) return;
+      if (r) {
+        const dup = movieSame(r, movieId(Q.active));
+        if (dup) toast(`Note: that film is already saved as ${mvTitle(dup)}.`, 'Open it', () => open(moviePath(dup.id)));
+        for (const k of MV_LOOKED) d[k] = blankMovie()[k];
+        applyMovie(d, r);
+        if (!String(d.name || '').trim()) d.name = uniqueMovieName(r.name, r.year, movieId(Q.active));
+        Object.assign(d, { castText: d.cast.join('\n'), year: d.year ?? '', runtime: d.runtime ?? '', score: d.score ?? '' });
+      }
+      reform(Q);
+    }
+  });
+}
+async function saveMovie(Q) {
+  const d = Q.draft, old = movies.get(movieId(Q.active));
+  const focus = k => Q.obj.querySelector(`[data-k=${k}]`)?.focus();
+  const name = String(d.name || '').trim();
+  if (!name) { toast('Give the movie a title.'); return focus('name'); }
+  if (/[\[\]|#^]/.test(name)) { toast('A title cannot contain [ ] | # or ^.'); return focus('name'); }
+  if ([...movies.values()].some(x => x.id !== old?.id && x.name.toLowerCase() === name.toLowerCase())) { toast(`There is already a movie called ${name}. Add its year, like ${name} (${d.year || 2001}).`); return focus('name'); }
+  const n = (k, lo, hi) => { const s = String(d[k] ?? '').trim().replace(',', '.'); if (!s) return null; const x = +s; return Number.isFinite(x) && x >= lo && x <= hi ? x : NaN; };
+  const year = n('year', 1870, 2200), runtime = n('runtime', 1, 6000), score = n('score', 0, 10);
+  if (Number.isNaN(year)) { toast('The year should be like 1999.'); return focus('year'); }
+  if (Number.isNaN(runtime)) { toast('Runtime is in minutes, like 118.'); return focus('runtime'); }
+  if (Number.isNaN(score)) { toast('The score is a number from 0 to 10.'); return focus('score'); }
+  const rawUrl = String(d.url || '').trim(), url = rawUrl ? webUrl(rawUrl) : '';
+  if (rawUrl && !url) { toast('That web address does not look right. It should start with https://'); return focus('url'); }
+  const rawTr = String(d.trailer || '').trim(), trailer = rawTr ? webUrl(rawTr) : '';
+  if (rawTr && !trailer) { toast('That trailer address does not look right.'); return focus('trailer'); }
+  const imdb = (String(d.imdb || '').match(/tt\d{5,10}/) || [''])[0];
+  const r = getIdx().res(name);
+  if (r && r !== (old && moviePath(old.id)) && !movieId(r)) toast(`Note: ${labelOf(r)} is also called ${name}, so [[${name}]] opens that. Rename one to link both.`);
+  const I = getIdx();
+  const { castText, ...rest } = d;
+  const cast = String(castText || '').split(/\r?\n|,(?=\s*\S)/).map(s => s.trim()).filter(Boolean);
+  let saved;
+  try { saved = await api.saveObject({ ...rest, cast, year, runtime, score, url, trailer, imdb, type: 'movie', id: old?.id, base: old?.mtime, name }); }
+  catch (e) {
+    if (e.message === 'conflict' && e.remote) { movies.set(e.remote.id, e.remote); Q.edit = false; Q.draft = null; paintPane(Q); return toast(`${name} was changed somewhere else, so that version is shown. Make your change again.`); }
+    return toast('Could not save: ' + e.message);
+  }
+  movies.set(saved.id, saved);
+  const np = moviePath(saved.id);
+  const count = old && old.name !== saved.name ? rewriteLinksTo(I, np, saved.name) : 0;
+  if (Q.active === '@movie/new') { Q.tabs = Q.tabs.map(x => (x === '@movie/new' ? np : x)); Q.active = np; }
+  Q.edit = false; Q.draft = null;
+  invalidate();
+  for (const R of panes) { renderTabs(R); R.rich?.refreshLinks(); if (R === Q || !R.edit) paintPane(R); }
+  focusPane(Q, true); renderSide();
+  toast(old ? (count ? `Saved, and updated links in ${plural(count, 'note')}.` : 'Saved.') : `Added ${saved.name}.`);
+}
+async function deleteMovie(Q) {
+  const o = movies.get(movieId(Q.active)); if (!o) return;
+  if (!confirm(`Delete ${o.name}? Notes that mention it keep the text, but the link will point nowhere.`)) return;
+  try { await api.removeObject(o.id); } catch (e) { return toast('Could not delete: ' + e.message); }
+  movies.delete(o.id); invalidate();
+  Q.edit = false; Q.draft = null;
+  for (const R of [...panes]) closeTab(R, moviePath(o.id));
+  if (!P.active) open('@movies');
+  for (const R of panes) if (isObj(R.active) && !R.edit) paintPane(R);
+  renderSide(); toast(`Deleted ${o.name}.`);
+}
+async function moviePoster(Q, file) {
+  if (!api.upload) return toast('Pictures can be added when CortexUI runs on its server.');
+  let blob = file, ext = (file.name.match(/\.[a-z0-9]+$/i) || ['.jpg'])[0].toLowerCase();
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+    if (k < 1 || file.size > 1.5 * 1048576) {
+      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86)); ext = '.jpg';
+    }
+  } catch {}
+  const stem = (Q.draft?.name || 'movie').trim().replace(/[^\p{L}\p{N} _-]+/gu, '').replace(/\s+/g, '-') || 'movie';
+  try { const p = await api.upload(blob, stem + '-poster' + ext); if (!files.includes(p)) files.push(p); if (Q.draft) { Q.draft.poster = p; reform(Q); } }
+  catch (e) { toast('Could not add the poster: ' + e.message); }
+}
+
+// ----- wiring -----
+function wireMovies(Q) {
+  const box = Q.obj, on = () => isMovieQ(Q);
+  box.addEventListener('click', e => {
+    if (!on()) return;
+    const b = e.target.closest('button'), o = movies.get(movieId(Q.active));
+    if (b?.classList.contains('newmv')) return open('@movie/new');
+    if (b?.classList.contains('mvsrcb')) return movieSourceDialog();
+    if (Q.edit && Q.draft) {
+      if (b?.classList.contains('mvflook')) return lookIntoForm(Q);
+      if (b?.classList.contains('mvphoto')) return box.querySelector('.mvfile').click();
+      if (b?.classList.contains('mvnophoto')) { Q.draft.poster = ''; Q.draft.backdrop = ''; return reform(Q); }
+      return;
+    }
+    if (!o || !b) return;
+    if (b.classList.contains('mvstar')) { const n = rateFrom(e, b); return patchMovie(o.id, { rating: o.rating === n ? 0 : n }); }
+    if (b.classList.contains('mvfav')) return patchMovie(o.id, { fav: !o.fav });
+    if (b.classList.contains('mvstb')) { const s = b.dataset.st; return patchMovie(o.id, { status: o.status === s ? '' : s }); }
+    if (b.classList.contains('mvownb')) { const s = b.dataset.own; return patchMovie(o.id, { own: o.own === s ? '' : s }); }
+    if (b.classList.contains('mvfmt')) { const f = b.dataset.f; return patchMovie(o.id, x => ({ formats: (x.formats || []).includes(f) ? x.formats.filter(y => y !== f) : [...(x.formats || []), f] })); }
+    if (b.classList.contains('mvlog')) {
+      const t = localDate();
+      return patchMovie(o.id, x => { const had = (x.watched || []).includes(t); return { watched: had ? x.watched.filter(d => d !== t) : [...(x.watched || []), t], status: had ? x.status : 'watched' }; })
+        .then(s => s && s.watched.includes(t) && toast(`Logged ${s.name} for today.`));
+    }
+    if (b.classList.contains('mvrelook')) return relookMovie(Q, o);
+  });
+  box.addEventListener('change', e => {
+    if (!on()) return;
+    const t = e.target;
+    if (t.classList.contains('mvfile') && t.files?.[0]) { const f = t.files[0]; t.value = ''; return moviePoster(Q, f); }
+    if (t.tagName === 'SELECT' && t.dataset.k && Q.draft) Q.draft[t.dataset.k] = t.value;
+  });
+  box.addEventListener('keydown', e => {
+    if (!on()) return;
+    if (e.key === 'Enter' && e.target.classList.contains('mvaddq')) { e.preventDefault(); e.stopPropagation(); addMovieFrom(e.target.value, e.target); }
+  }, true);
+  box.addEventListener('submit', e => { if (on() && e.target.classList.contains('mvadd')) { e.preventDefault(); e.stopImmediatePropagation(); const i = e.target.querySelector('.mvaddq'); addMovieFrom(i.value, i); } }, true);
+  box.addEventListener('paste', e => { const t = e.target; if (on() && t.classList?.contains('mvaddq')) setTimeout(() => { if (isWebAddr(t.value.trim())) addMovieFrom(t.value, t); }, 0); });
+}
+
+// ---------- Books ----------
+// A book is made from its title, author or ISBN: the server looks it up (Open Library, with Google Books filling the
+// gaps; see books.js) and brings in the cover, authors, year, pages, publisher, ISBN, genres and a summary. A pasted
+// address (Open Library, Google Books, Goodreads, a bookshop page with an ISBN…) works too. What is yours: status
+// (want to read, reading, read), the page you are on, the days you finished it, your copy and its formats, your
+// stars (in halves), tags and notes.
+const blankBook = () => ({ name: '', cover: '', url: '', site: '', subtitle: '', authors: [], year: null, published: '', pages: null, publisher: '', isbn: '', isbn10: '', genres: [], language: '', series: '', description: '', score: null, scoreOf: '', olid: '', gbid: '', status: '', page: null, started: '', own: '', formats: [], rating: 0, fav: false, read: [], tags: [], notes: '' });
+const BK_STATUS = { want: 'Want to read', reading: 'Reading', read: 'Read' };
+// Your copy of it, apart from reading it: on your wish list, or on your shelf (and in which formats).
+const BK_OWN = { want: 'Want it', own: 'Own it' };
+const BK_FORMATS = ['Hardcover', 'Paperback', 'Ebook', 'Audiobook'];
+// The fields a lookup fills in. The rest (status, page, read, stars, tags, notes, files) are yours and never replaced.
+const BK_LOOKED = ['cover', 'url', 'site', 'subtitle', 'authors', 'year', 'published', 'pages', 'publisher', 'isbn', 'isbn10', 'genres', 'language', 'series', 'description', 'score', 'scoreOf', 'olid', 'gbid'];
+let bkFind = null; // the open book finder
+const bkPending = new Map(); // book id -> saves on their way, so server echoes don't undo quick taps
+const isBookQ = Q => Q.active === '@books' || Q.active === '@book/new' || !!bookId(Q.active);
+const bkTitle = o => o.name + (o.authors?.length && !String(o.name).includes(o.authors[0]) ? ` by ${o.authors[0]}` : '');
+const bkLooked = o => !!(o.year || o.description || o.cover || o.authors?.length || o.isbn);
+const bkCanLook = () => !!api.bookSearch;
+const bkPct = o => (o.pages && o.page ? Math.max(0, Math.min(100, Math.round(o.page / o.pages * 100))) : null);
+// The same book already saved: matched by its ISBN, Open Library or Google Books id, or its web address.
+function bookSame(r, notId) {
+  const k = r.url ? linkKey(r.url) : '';
+  return [...books.values()].find(o => o.id !== notId && ((r.isbn && o.isbn === r.isbn) || (r.olid && o.olid === r.olid) || (r.gbid && o.gbid === r.gbid) || (k && o.url && linkKey(o.url) === k))) || null;
+}
+// A name nothing else in the workspace answers to, so [[name]] opens this book. "Dune" taken by the movie: "Dune (book)".
+function uniqueBookName(n, year, id) {
+  const busy = x => (r => !!r && r !== (id && bookPath(id)))(getIdx().res(x));
+  n = linkName(n) || 'Book';
+  if (!busy(n)) return n;
+  if (!busy(`${n} (book)`)) return `${n} (book)`;
+  if (year && !busy(`${n} (${year})`)) return `${n} (${year})`;
+  let i = 1; while (busy(`${n} ${++i}`));
+  return `${n} ${i}`;
+}
+
+// ----- saving small changes (status, page, stars, read) -----
+async function patchBook(id, change) {
+  const o = books.get(id); if (!o) return;
+  const next = { ...o, ...(typeof change === 'function' ? change(o) : change) };
+  books.set(id, next); repaintBooks();
+  bkPending.set(id, (bkPending.get(id) || 0) + 1);
+  let base = o, saved = null;
+  for (let tries = 0; tries < 2 && !saved; tries++) {
+    try { saved = await api.saveObject({ ...base, ...(typeof change === 'function' ? change(base) : change), type: 'book', base: base.mtime }); }
+    catch (e) { if (e.message === 'conflict' && e.remote) { base = e.remote; continue; } toast('Could not save: ' + e.message); break; }
+  }
+  bkPending.set(id, bkPending.get(id) - 1);
+  if (!bkPending.get(id)) { if (saved) books.set(id, saved); else try { const r = await api.getObject(id); if (r) books.set(id, r); } catch {} repaintBooks(); }
+  return saved;
+}
+function repaintBooks() {
+  renderObjList();
+  for (const Q of panes) if ((Q.active === '@books' || bookId(Q.active)) && !Q.edit && !typing(Q.obj)) paintPane(Q);
+}
+function booksChanged() {
+  invalidate();
+  for (const R of panes) { R.rich?.refreshLinks(); if (isObj(R.active) && !R.edit) paintPane(R); }
+  renderSide();
+}
+// Status changes that bring others along: starting to read notes the day; reading on from Read keeps the days.
+function bkStatus(x, s) {
+  if (x.status === s) return { status: '' };
+  return { status: s, ...(s === 'reading' && !x.started ? { started: localDate() } : {}) };
+}
+
+// ----- looking a book up -----
+async function readBook(b) {
+  if (!bkCanLook()) throw new Error('Looking books up works when CortexUI runs on its server');
+  return api.bookImport(b);
+}
+function applyBook(d, r) {
+  for (const k of BK_LOOKED) { const v = r[k]; if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) d[k] = Array.isArray(v) ? v.slice() : v; }
+}
+// The best result for what was typed: the same title (and author, if "by" was typed), else the first.
+function bestBook(results, typed) {
+  const m = String(typed).trim().match(/^(.+?)\s+(?:by|-|–|—)\s+(.+)$/i), q = (m ? m[1] : typed).trim(), a = m ? m[2].trim().toLowerCase() : '';
+  const norm = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const same = x => norm(x.title).split(':')[0] === norm(q) || norm(x.title) === norm(q);
+  return results.find(x => same(x) && (!a || norm(x.note).includes(norm(a)))) || results.find(same) || results[0] || null;
+}
+async function addBook(look, { name, openIt = true, status = '' } = {}) {
+  let r; try { r = await readBook(look); } catch (e) { toast('Could not look that book up: ' + e.message); return null; }
+  const dup = bookSame(r);
+  if (dup && !name) { toast(`${dup.name} is already in Books.`, 'Open it', () => open(bookPath(dup.id))); if (openIt) open(bookPath(dup.id)); return dup; }
+  const d = blankBook(); applyBook(d, r); d.status = status;
+  d.name = name || uniqueBookName(r.name || 'Book', r.year);
+  let saved; try { saved = await api.saveObject({ ...d, type: 'book' }); } catch (e) { toast('Could not save: ' + e.message); return null; }
+  books.set(saved.id, saved); booksChanged();
+  if (openIt) open(bookPath(saved.id));
+  toast(r.found === false ? `Saved ${saved.name}, but that page has no book details CortexUI can read. Add them with Edit.` : `Added ${bkTitle(saved)}.`, openIt ? '' : 'Open it', () => open(bookPath(saved.id)));
+  return saved;
+}
+// From the / menu or [[ in a note: the book keeps the name typed (the link says it), and gets the best match's details.
+async function quickBook(raw) {
+  raw = raw.trim();
+  if (isWebAddr(raw)) return addBook({ url: webUrl(raw) }, { openIt: false });
+  const plain = async why => {
+    let saved; try { saved = await api.saveObject({ ...blankBook(), type: 'book', name: raw }); } catch (e) { return toast(`Could not add ${raw}: ${e.message}`); }
+    books.set(saved.id, saved); booksChanged();
+    toast(`Added ${saved.name} to Books${why ? ` (${why})` : ''}.`, 'Add details', () => open(bookPath(saved.id)));
+  };
+  if (!bkCanLook()) return plain('');
+  let res; try { res = await api.bookSearch(raw); } catch (e) { return plain('could not look it up: ' + e.message); }
+  const best = bestBook(res.results || [], raw);
+  if (!best) return plain('no book of that name was found');
+  return addBook({ ref: best.ref }, { name: raw, openIt: false });
+}
+
+// ----- the book finder: type a title, author or ISBN, pick the right book -----
+function bookFinder(q, { title = 'Add a book', onPick, onPlain } = {}) {
+  bkFind?.close();
+  const box = document.createElement('div'); box.className = 'modal'; box.id = 'bkfind';
+  box.innerHTML = `<div class="box mvfbox bkfbox" role="dialog" aria-label="${esc(title)}"><h2>${esc(title)}</h2>
+    <form class="mvfq" novalidate><input type="search" class="mvfin" value="${esc(q || '')}" placeholder="Title, “title by author”, or an ISBN" aria-label="Book title, author or ISBN" autocomplete="off"><button class="primary" type="submit">Search</button></form>
+    <div class="mvfres" aria-live="polite"></div>
+    <div class="row">${onPlain ? '<button type="button" class="mvfplain">Save the title without details</button>' : ''}<button type="button" class="mvfx">Cancel</button></div></div>`;
+  document.body.append(box);
+  const st = { seq: 0, results: [] }, res = box.querySelector('.mvfres'), input = box.querySelector('.mvfin');
+  const close = () => { box.remove(); document.removeEventListener('keydown', key, true); if (bkFind === F) bkFind = null; };
+  const guard = guardModal(box, close, () => false);
+  const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); guard.esc(e); } };
+  document.addEventListener('keydown', key, true);
+  const go = async () => {
+    const v = input.value.trim(); if (!v) return input.focus();
+    const n = ++st.seq; res.innerHTML = '<p class="mvfmsg">Looking…</p>';
+    let r; try { r = await api.bookSearch(v); } catch (e) { if (n === st.seq) res.innerHTML = `<p class="mvfmsg bad">Could not look it up: ${esc(e.message)}</p>`; return; }
+    if (n !== st.seq) return;
+    st.results = r.results || [];
+    res.innerHTML = st.results.length ? `<ul class="mvflist">${st.results.map((x, i) => `<li><button type="button" class="mvfpick" data-i="${i}">${x.cover ? `<img src="${esc(x.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="mvfnone bk"><svg><use href="#i-book"/></svg></span>'}<span><b>${esc(x.title)}${x.year ? ` <small>${x.year}</small>` : ''}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}${x.overview ? `<small class="mvfov">${esc(x.overview)}</small>` : ''}</span></button></li>`).join('')}</ul>`
+      + `<p class="mvfsrc">From ${r.source === 'google' ? 'Google Books' : 'Open Library'}</p>`
+      : `<p class="mvfmsg">No book matching “${esc(v)}” was found. Check the spelling, try “title by author”, or type its ISBN.</p>`;
+  };
+  box.addEventListener('submit', e => { e.preventDefault(); go(); });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.classList.contains('mvfx')) return close();
+    if (b.classList.contains('mvfplain')) { const v = input.value.trim(); if (!v) return input.focus(); close(); return onPlain(v); }
+    if (b.classList.contains('mvfpick')) { const x = st.results[+b.dataset.i]; if (!x) return; close(); onPick(x, input.value.trim()); }
+  });
+  const F = { close };
+  bkFind = F;
+  setTimeout(() => { input.focus(); input.select(); });
+  if (q) go();
+  return F;
+}
+// The Books page's add box: an address imports at once; a title or ISBN opens the finder.
+function addBookFrom(raw, input) {
+  raw = String(raw || '').trim(); if (!raw) return input?.focus();
+  if (isWebAddr(raw)) { if (input) input.value = ''; toast('Reading that page…'); return addBook({ url: webUrl(raw) }); }
+  if (!bkCanLook()) return bookByName(raw).then(() => { if (input) input.value = ''; });
+  bookFinder(raw, {
+    onPick: x => { if (input) input.value = ''; toast(`Getting the details of ${x.title}…`); addBook({ ref: x.ref }); },
+    onPlain: v => { if (input) input.value = ''; bookByName(v, true); }
+  });
+}
+async function bookByName(name, openIt = true) {
+  if (!okName(name)) return toast('A title cannot contain [ ] | # or ^.');
+  let saved; try { saved = await api.saveObject({ ...blankBook(), type: 'book', name: uniqueBookName(name) }); } catch (e) { return toast('Could not save: ' + e.message); }
+  books.set(saved.id, saved); booksChanged();
+  if (openIt) open(bookPath(saved.id));
+}
+// Look a saved book up again (or for the first time): the picked book's details replace the looked-up ones.
+function relookBook(Q, o) {
+  bookFinder([o.name.replace(/\s*\((?:book|\d{4})\)$/, ''), o.authors?.[0] ? 'by ' + o.authors[0] : ''].filter(Boolean).join(' '), {
+    title: bkLooked(o) ? 'Find the right book' : 'Find this book’s details',
+    onPick: async x => {
+      toast(`Getting the details of ${x.title}…`);
+      let r; try { r = await readBook({ ref: x.ref }); } catch (e) { return toast('Could not look that book up: ' + e.message); }
+      const dup = bookSame(r, o.id);
+      if (dup) return toast(`That book is already saved as ${dup.name}.`, 'Open it', () => open(bookPath(dup.id)));
+      const keep = BK_LOOKED.reduce((a, k) => (a[k] = blankBook()[k], a), {});
+      await patchBook(o.id, x2 => { const d = { ...x2, ...keep }; applyBook(d, r); return d; });
+      toast(`Filled in ${bkTitle(books.get(o.id) || o)}.`);
+    }
+  });
+}
+
+// ----- the Books page -----
+function bkMeta(o) { return [(o.authors || []).slice(0, 2).join(', '), o.year].filter(Boolean).join(' · '); }
+function bkHits(q, pq, cur) {
+  if (q.startsWith('#')) return '';
+  return [...books.values()].filter(o => [o.name, o.subtitle, o.year, o.isbn, o.series, ...(o.authors || []), ...(o.genres || []), ...(o.tags || [])].join(' ').toLowerCase().includes(pq)).slice(0, 30)
+    .map(o => `<button class="file hit book${bookPath(o.id) === cur ? ' on' : ''}" data-p="${esc(bookPath(o.id))}"><b>${esc(o.name)}</b><small>Book${o.authors?.length ? ' · ' + esc(o.authors[0]) : ''}${o.year ? ' · ' + o.year : ''}</small></button>`).join('');
+}
+function renderBooks(Q) {
+  const order = { reading: 0, want: 1, '': 2, read: 3 };
+  const list = [...books.values()].sort((a, b) => (b.fav - a.fav) || (order[a.status] - order[b.status]) || (b.created || 0) - (a.created || 0) || cmp(a.name, b.name));
+  const count = new Map(); for (const o of list) for (const t of new Set([BK_STATUS[o.status], BK_OWN[o.own], ...(o.genres || []), ...(o.tags || [])].filter(Boolean))) count.set(t, (count.get(t) || 0) + 1);
+  const st = [...Object.values(BK_STATUS), ...Object.values(BK_OWN)].filter(t => count.has(t));
+  const tags = [...count].filter(x => !st.includes(x[0])).sort((a, b) => b[1] - a[1] || cmp(a[0], b[0])).slice(0, 24).map(x => x[0]);
+  Q.pcat ??= ''; if (Q.pcat && Q.pcat !== '★' && !count.has(Q.pcat)) Q.pcat = '';
+  const favs = list.filter(o => o.fav).length;
+  const card = o => {
+    const hay = [o.name, o.subtitle, o.year, o.isbn, o.series, o.publisher, o.description, BK_OWN[o.own], ...(o.formats || []), ...(o.genres || []), ...(o.authors || []), ...(o.tags || [])].join(' ').toLowerCase();
+    const t = [BK_STATUS[o.status], BK_OWN[o.own], ...(o.genres || []), ...(o.tags || [])].filter(Boolean); if (o.fav) t.push('★');
+    const thumb = o.cover ? `<span class="mvthumb"><img src="${esc(api.fileUrl(o.cover))}" alt="" loading="lazy"></span>` : `<span class="mvthumb none bk"><svg><use href="#i-book"/></svg><b>${esc(o.name)}</b></span>`;
+    const pct = bkPct(o);
+    const badge = o.status === 'read' ? '<span class="mvbadge watched" title="Read">✓</span>' : o.status === 'reading' ? `<span class="mvbadge reading" title="Reading">Reading${pct != null ? ` · ${pct}%` : ''}</span>` : o.status === 'want' ? '<span class="mvbadge want bk" title="Want to read">To read</span>' : '';
+    return `<button class="card mvcard bkcard" data-p="${esc(bookPath(o.id))}" data-s="${esc(hay)}" data-t="${esc(t.join('\n'))}">${thumb}${badge}${o.fav ? '<span class="rcfavb" title="Favorite">★</span>' : ''}${o.status === 'reading' && pct != null ? `<span class="bkbar"><i style="width:${pct}%"></i></span>` : ''}<span class="cbody"><b>${esc(o.name)}</b>${bkMeta(o) ? `<small>${esc(bkMeta(o))}</small>` : ''}${o.own ? `<small class="mvownc ${o.own}">${o.own === 'own' ? 'Owned' + (o.formats?.length ? ' · ' + esc(o.formats.join(', ')) : '') : 'Want it'}</small>` : ''}${o.rating ? stars(o.rating) : ''}</span></button>`;
+  };
+  Q.obj.innerHTML = `<div class="ohead"><div class="otitle"><h1>Books</h1><p class="sub">${list.length ? `${plural(list.length, 'book')}${count.get(BK_STATUS.reading) ? ` · ${count.get(BK_STATUS.reading)} reading now` : ''}${count.get(BK_STATUS.want) ? ` · ${count.get(BK_STATUS.want)} to read` : ''}` : 'No books yet'}</p></div>`
+    + (list.length ? `<label class="osearch"><svg><use href="#i-find"/></svg><input type="search" placeholder="Search titles, authors and genres" value="${esc(Q.pq)}" aria-label="Search books"></label>` : '')
+    + `<button class="primary newbk"><svg><use href="#i-plus"/></svg>New book</button></div>`
+    + `<form class="ladd mvadd bkadd" novalidate><svg><use href="#i-book"/></svg><input class="bkaddq" type="text" placeholder="${bkCanLook() ? 'Type a title, “title by author” or an ISBN to look it up, or paste a Goodreads or Open Library address' : 'Type a book title'}" aria-label="Book to add" autocomplete="off"><button class="primary" type="submit">${bkCanLook() ? 'Find' : 'Add'}</button></form>`
+    + (tags.length || favs || st.length ? `<div class="catbar" role="group" aria-label="Filter books"><button class="catf${Q.pcat ? '' : ' on'}" data-cat="">All</button>${st.map(t => `<button class="catf${Q.pcat === t ? ' on' : ''}" data-cat="${esc(t)}">${esc(t)} <small>${count.get(t)}</small></button>`).join('')}${favs ? `<button class="catf${Q.pcat === '★' ? ' on' : ''}" data-cat="★">★ Favorites <small>${favs}</small></button>` : ''}${tags.map(t => `<button class="catf${Q.pcat === t ? ' on' : ''}" data-cat="${esc(t)}">${esc(t)} <small>${count.get(t)}</small></button>`).join('')}</div>` : '')
+    + (list.length ? `<div class="cards movies books">${list.map(card).join('')}</div><p class="none nomatch" hidden>No book matches that.</p>`
+      : `<div class="oempty"><svg class="big"><use href="#i-book"/></svg><p>Keep the books you want to read, the one you are reading and the ones you have finished. Type a title, an author or an ISBN above and CortexUI brings in the cover, authors, year, pages, publisher and a summary from Open Library. Track the page you are on, log when you finished it, and rate it. Type <code>/book</code> in any note to add one without leaving it, and mention one with <code>[[its title]]</code>.</p></div>`);
+  filterCards(Q);
+}
+
+// ----- one book's page -----
+function renderBook(Q) {
+  const o = books.get(bookId(Q.active));
+  if (!o && Q.active !== '@book/new') { Q.obj.innerHTML = '<div class="oempty"><p>This book is not here any more. It may have been deleted in another window.</p><button class="primary" data-p="@books">Back to Books</button></div>'; return; }
+  if (Q.edit || !o) return renderBookForm(Q, o);
+  const me = bookPath(o.id), r = o.read || [], todayS = localDate(), today_ = r.includes(todayS), pct = bkPct(o);
+  const day = d => (d === todayS ? 'today' : new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.slice(0, 4) === todayS.slice(0, 4) ? undefined : 'numeric' }));
+  const sub = [o.subtitle, o.series, (o.genres || []).join(', ')].filter(Boolean);
+  const ext = [o.olid && ['Open Library', `https://openlibrary.org/works/${o.olid}`], o.gbid && ['Google Books', `https://books.google.com/books?id=${encodeURIComponent(o.gbid)}`],
+    o.url && !/openlibrary\.org|books\.google\./.test(o.url) && [o.site || webLabel(o.url), o.url]].filter(Boolean);
+  const facts = [['Published', esc([o.published && o.published !== String(o.year) ? o.published : '', o.year && o.published && !String(o.published).includes(o.year) ? `(first ${o.year})` : !o.published && o.year ? o.year : ''].filter(Boolean).join(' '))],
+    ['Publisher', esc(o.publisher || '')], ['Pages', o.pages ? esc(o.pages.toLocaleString()) : ''], ['ISBN', esc(o.isbn || '')], ['Language', esc(o.language || '')]].filter(x => x[1]);
+  Q.obj.innerHTML = `<article class="pview movie book">
+    <div class="mvtop">
+      <div class="mvposter bkcover">${o.cover ? `<img src="${esc(api.fileUrl(o.cover))}" alt="Cover of ${esc(o.name)}">` : `<span class="mvthumb none bk"><svg><use href="#i-book"/></svg></span>`}</div>
+      <div class="mvmain">
+        <div class="phead"><div class="pname"><h1>${esc(o.name)}${o.year && !o.name.includes(`(${o.year})`) ? ` <span class="mvyear">${o.year}</span>` : ''}</h1>${o.authors?.length ? `<p class="bkby">by ${mvPeople(o.authors)}</p>` : ''}${sub.length ? `<p class="sub">${sub.map(esc).join(' · ')}</p>` : ''}</div>
+          <button class="rcfav mvfav bkfav${o.fav ? ' on' : ''}" aria-pressed="${o.fav}" title="${o.fav ? 'Remove from favorites' : 'Add to favorites'}">${o.fav ? '★' : '☆'}</button><button class="pedit">Edit</button></div>
+        <div class="mvacts"><span class="mvst" role="group" aria-label="Status">${Object.entries(BK_STATUS).map(([k, l]) => `<button class="mvstb bkstb${o.status === k ? ' on' : ''}" data-st="${k}" aria-pressed="${o.status === k}">${k === 'want' ? '＋ ' : k === 'reading' ? '▸ ' : '✓ '}${l}</button>`).join('')}</span>
+          <button class="mvlog bklog${today_ ? ' on' : ''}" title="${today_ ? 'Take back today' : 'Log that you finished it today'}">${today_ ? 'Finished today ✓' : 'I finished it today'}</button>
+          <span class="mvst mvowng" role="group" aria-label="Your copy">${Object.entries(BK_OWN).map(([k, l]) => `<button class="mvownb bkownb${o.own === k ? ' on' : ''}" data-own="${k}" aria-pressed="${o.own === k}">${k === 'want' ? '♡ ' : '▣ '}${l}</button>`).join('')}</span></div>
+        ${o.own === 'own' ? `<div class="mvfmts" role="group" aria-label="Formats you own"><small>Formats</small>${[...new Set([...BK_FORMATS, ...(o.formats || [])])].map(f => `<button class="mvfmt bkfmt${(o.formats || []).includes(f) ? ' on' : ''}" data-f="${esc(f)}" aria-pressed="${(o.formats || []).includes(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
+        ${o.status === 'reading' ? `<div class="bkprog"><label>On page <input class="bkpage" type="number" inputmode="numeric" min="0" ${o.pages ? `max="${o.pages}"` : ''} value="${o.page ?? ''}" aria-label="The page you are on"></label>${o.pages ? `<span>of ${esc(o.pages.toLocaleString())}</span><span class="bkbar big"><i style="width:${pct || 0}%"></i></span><b>${pct || 0}%</b>` : ''}${o.started ? `<small class="rcmuted">Started ${esc(day(o.started))}</small>` : ''}</div>` : ''}
+        <div class="rcrate">${rateBtns(o.rating, 'bkstar')}
+          ${o.score != null ? `<span class="mvscore" title="Readers' rating on ${esc(o.scoreOf || 'the source')}"><b>${esc(fmtNum(o.score, 1))}</b>/5 <small>${esc(o.scoreOf || '')}</small></span>` : ''}
+          ${r.length ? `<small class="rcmuted">Read ${r.length === 1 ? 'once' : r.length === 2 ? 'twice' : r.length + ' times'}, last finished ${esc(day(r.at(-1)))}</small>` : ''}</div>
+        ${o.description ? `<div class="rcdesc mvdesc bkdesc">${o.description.split(/\n{2,}/).map(p => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
+        ${facts.length ? `<dl class="mvfacts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}
+        ${ext.length ? `<p class="mvext">${ext.map(([l, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(l)} ↗</a>`).join('')}</p>` : ''}
+        ${!bkLooked(o) && bkCanLook() ? `<div class="mvnone"><p>No details yet.</p><button class="primary bkrelook">Find this book’s details</button></div>` : ''}
+      </div>
+    </div>
+    ${o.tags?.length ? `<div class="pchips rctags">${o.tags.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}
+    ${o.notes?.trim() ? `<section class="psec wide rcnotes"><h3>Notes</h3><div class="md">${renderMd(o.notes)}</div></section>` : ''}
+    ${r.length > 1 ? `<section class="psec wide mvdays"><h3>Finished on</h3><p>${r.slice().reverse().map(d => `<button class="chip mvday" data-p="${esc(dailyPath(d))}">${esc(day(d))}</button>`).join('')}</p></section>` : ''}
+    ${placeTasks(o, me)}
+    ${objFiles(o)}
+    ${linkMentions(o, me)}</article>`;
+  Q.obj.querySelectorAll('.md').forEach(decorate);
+}
+
+// ----- the book form -----
+function renderBookForm(Q, o) {
+  const d = (Q.draft ??= (x => ({ ...x, year: x.year ?? '', pages: x.pages ?? '', page: x.page ?? '', score: x.score ?? '' }))({ ...blankBook(), ...structuredClone(o || {}) }));
+  const v = k => esc(d[k] ?? '');
+  Q.formBusy = true; setTimeout(() => { Q.formBusy = false; });
+  const chips = (k, ph) => `<div class="chips" data-chips="${k}">${(d[k] || []).map((x, i) => `<span class="chip">${esc(x)}<button type="button" class="delchip" data-i="${i}" aria-label="Remove">×</button></span>`).join('')}<input class="chipin" placeholder="${ph}" aria-label="${ph}"></div>`;
+  Q.obj.innerHTML = `<form class="pform mvform bkform" novalidate>
+    <div class="ohead"><div class="otitle"><h1>${o ? 'Edit ' + esc(o.name) : 'New book'}</h1></div>${bkCanLook() ? `<button type="button" class="mvflook bkflook"${Q.bkbusy ? ' disabled' : ''}>${Q.bkbusy ? 'Getting details…' : 'Look up details'}</button>` : ''}<button type="button" class="pcancel">Cancel</button><button type="submit" class="primary">Save</button></div>
+    <div class="frow mvpic">${d.cover ? `<img src="${esc(api.fileUrl(d.cover))}" alt="">` : '<span class="mvthumb none bk"><svg><use href="#i-book"/></svg></span>'}<div class="pbtns"><button type="button" class="bkphoto">${d.cover ? 'Change cover' : 'Add a cover'}</button>${d.cover ? '<button type="button" class="bknophoto pnophoto">Remove cover</button>' : ''}</div><input type="file" class="bkfile" accept="image/*" hidden></div>
+    <div class="fgrid">
+      <label>Title<input data-k="name" value="${v('name')}" autocomplete="off" required placeholder="The Hobbit"></label>
+      <label>Subtitle<input data-k="subtitle" value="${v('subtitle')}" autocomplete="off"></label>
+      <label>Status<select data-k="status"><option value="">Not set</option>${Object.entries(BK_STATUS).map(([k, l]) => `<option value="${k}"${d.status === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Your copy<select data-k="own"><option value="">Not set</option>${Object.entries(BK_OWN).map(([k, l]) => `<option value="${k}"${d.own === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>First published <small>year</small><input data-k="year" inputmode="numeric" value="${v('year')}" placeholder="1937" autocomplete="off"></label>
+      <label>This edition published<input data-k="published" value="${v('published')}" placeholder="September 2012" autocomplete="off"></label>
+      <label>Pages<input data-k="pages" inputmode="numeric" value="${v('pages')}" placeholder="310" autocomplete="off"></label>
+      <label>On page<input data-k="page" inputmode="numeric" value="${v('page')}" autocomplete="off"></label>
+      <label>Publisher<input data-k="publisher" value="${v('publisher')}" autocomplete="off"></label>
+      <label>ISBN<input data-k="isbn" value="${v('isbn')}" inputmode="numeric" placeholder="978…" autocomplete="off"></label>
+      <label>Series<input data-k="series" value="${v('series')}" autocomplete="off"></label>
+      <label>Language<input data-k="language" value="${v('language')}" autocomplete="off"></label>
+      <label>Started reading<input data-k="started" type="date" value="${v('started')}"></label>
+      <label>Readers' rating <small>out of 5</small><input data-k="score" inputmode="decimal" value="${v('score')}" autocomplete="off"></label>
+    </div>
+    <fieldset><legend>Authors</legend>${chips('authors', 'Type a name and press Enter')}</fieldset>
+    <fieldset><legend>Genres</legend>${chips('genres', 'Type a genre and press Enter')}</fieldset>
+    <label class="full">Summary<textarea data-k="description" rows="5">${v('description')}</textarea></label>
+    <label class="full">Web address <small>where the details are from</small><input data-k="url" type="url" inputmode="url" value="${v('url')}" autocomplete="off" placeholder="https://…"></label>
+    <fieldset><legend>Formats you own</legend>${chips('formats', 'Hardcover, Paperback, Ebook, Audiobook… press Enter')}</fieldset>
+    <fieldset><legend>Tags</legend>${chips('tags', 'Type a tag and press Enter')}</fieldset>
+    <label class="full">Notes<textarea data-k="notes" rows="4" placeholder="What you thought, favorite quotes, who recommended it… Markdown and [[links]] work here">${v('notes')}</textarea></label>
+    ${o ? '<div class="dzone"><button type="button" class="pdelete">Delete this book</button></div>' : ''}
+  </form>`;
+  if (!o && !d.name) setTimeout(() => Q.obj.querySelector('[data-k=name]')?.focus());
+}
+// Look up the title (or ISBN) in the form and fill in its details; status, page, stars, tags and notes stay as they are.
+function lookBookIntoForm(Q) {
+  const d = Q.draft; if (!d || Q.bkbusy) return;
+  const isbn = String(d.isbn || '').replace(/[\s-]/g, '');
+  const q = /^(\d{13}|\d{9}[\dXx])$/.test(isbn) && !String(d.name || '').trim() ? isbn : [String(d.name || '').trim(), d.authors?.[0] ? 'by ' + d.authors[0] : ''].filter(Boolean).join(' ');
+  bookFinder(q, {
+    title: 'Find the book', onPick: async x => {
+      Q.bkbusy = true; reform(Q);
+      let r; try { r = await readBook({ ref: x.ref }); } catch (e) { toast('Could not look that book up: ' + e.message); }
+      Q.bkbusy = false;
+      if (Q.draft !== d) return;
+      if (r) {
+        const dup = bookSame(r, bookId(Q.active));
+        if (dup) toast(`Note: that book is already saved as ${dup.name}.`, 'Open it', () => open(bookPath(dup.id)));
+        for (const k of BK_LOOKED) d[k] = blankBook()[k];
+        applyBook(d, r);
+        if (!String(d.name || '').trim()) d.name = uniqueBookName(r.name, r.year, bookId(Q.active));
+        Object.assign(d, { year: d.year ?? '', pages: d.pages ?? '', score: d.score ?? '' });
+      }
+      reform(Q);
+    }
+  });
+}
+async function saveBook(Q) {
+  const d = Q.draft, old = books.get(bookId(Q.active));
+  const focus = k => Q.obj.querySelector(`[data-k=${k}]`)?.focus();
+  const name = String(d.name || '').trim();
+  if (!name) { toast('Give the book a title.'); return focus('name'); }
+  if (/[\[\]|#^]/.test(name)) { toast('A title cannot contain [ ] | # or ^.'); return focus('name'); }
+  if ([...books.values()].some(x => x.id !== old?.id && x.name.toLowerCase() === name.toLowerCase())) { toast(`There is already a book called ${name}. Add the author or year, like ${name} (${d.year || 2001}).`); return focus('name'); }
+  const n = (k, lo, hi) => { const s = String(d[k] ?? '').trim().replace(',', '.'); if (!s) return null; const x = +s; return Number.isFinite(x) && x >= lo && x <= hi ? x : NaN; };
+  const year = n('year', -3000, 2200), pages = n('pages', 1, 100000), page = n('page', 0, 100000), score = n('score', 0, 5);
+  if (Number.isNaN(year)) { toast('The year should be like 1999.'); return focus('year'); }
+  if (Number.isNaN(pages)) { toast('Pages is a number, like 310.'); return focus('pages'); }
+  if (Number.isNaN(page)) { toast('The page you are on is a number, like 42.'); return focus('page'); }
+  if (Number.isNaN(score)) { toast('The readers’ rating is a number from 0 to 5.'); return focus('score'); }
+  const rawIsbn = String(d.isbn || '').replace(/[\s-]/g, '').toUpperCase();
+  if (rawIsbn && !/^(97[89]\d{10}|\d{9}[\dX])$/.test(rawIsbn)) { toast('An ISBN has 10 or 13 digits, like 9780261102217.'); return focus('isbn'); }
+  const rawUrl = String(d.url || '').trim(), url = rawUrl ? webUrl(rawUrl) : '';
+  if (rawUrl && !url) { toast('That web address does not look right. It should start with https://'); return focus('url'); }
+  const r = getIdx().res(name);
+  if (r && r !== (old && bookPath(old.id)) && !bookId(r)) toast(`Note: ${labelOf(r)} is also called ${name}, so [[${name}]] opens that. Rename one to link both.`);
+  const I = getIdx();
+  let saved;
+  try { saved = await api.saveObject({ ...d, year, pages, page, score, url, isbn: rawIsbn, type: 'book', id: old?.id, base: old?.mtime, name }); }
+  catch (e) {
+    if (e.message === 'conflict' && e.remote) { books.set(e.remote.id, e.remote); Q.edit = false; Q.draft = null; paintPane(Q); return toast(`${name} was changed somewhere else, so that version is shown. Make your change again.`); }
+    return toast('Could not save: ' + e.message);
+  }
+  books.set(saved.id, saved);
+  const np = bookPath(saved.id);
+  const count = old && old.name !== saved.name ? rewriteLinksTo(I, np, saved.name) : 0;
+  if (Q.active === '@book/new') { Q.tabs = Q.tabs.map(x => (x === '@book/new' ? np : x)); Q.active = np; }
+  Q.edit = false; Q.draft = null;
+  invalidate();
+  for (const R of panes) { renderTabs(R); R.rich?.refreshLinks(); if (R === Q || !R.edit) paintPane(R); }
+  focusPane(Q, true); renderSide();
+  toast(old ? (count ? `Saved, and updated links in ${plural(count, 'note')}.` : 'Saved.') : `Added ${saved.name}.`);
+}
+async function deleteBook(Q) {
+  const o = books.get(bookId(Q.active)); if (!o) return;
+  if (!confirm(`Delete ${o.name}? Notes that mention it keep the text, but the link will point nowhere.`)) return;
+  try { await api.removeObject(o.id); } catch (e) { return toast('Could not delete: ' + e.message); }
+  books.delete(o.id); invalidate();
+  Q.edit = false; Q.draft = null;
+  for (const R of [...panes]) closeTab(R, bookPath(o.id));
+  if (!P.active) open('@books');
+  for (const R of panes) if (isObj(R.active) && !R.edit) paintPane(R);
+  renderSide(); toast(`Deleted ${o.name}.`);
+}
+async function bookCover(Q, file) {
+  if (!api.upload) return toast('Pictures can be added when CortexUI runs on its server.');
+  let blob = file, ext = (file.name.match(/\.[a-z0-9]+$/i) || ['.jpg'])[0].toLowerCase();
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+    if (k < 1 || file.size > 1.5 * 1048576) {
+      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86)); ext = '.jpg';
+    }
+  } catch {}
+  const stem = (Q.draft?.name || 'book').trim().replace(/[^\p{L}\p{N} _-]+/gu, '').replace(/\s+/g, '-') || 'book';
+  try { const p = await api.upload(blob, stem + '-cover' + ext); if (!files.includes(p)) files.push(p); if (Q.draft) { Q.draft.cover = p; reform(Q); } }
+  catch (e) { toast('Could not add the cover: ' + e.message); }
+}
+
+// ----- wiring -----
+function wireBooks(Q) {
+  const box = Q.obj, on = () => isBookQ(Q);
+  box.addEventListener('click', e => {
+    if (!on()) return;
+    const b = e.target.closest('button'), o = books.get(bookId(Q.active));
+    if (b?.classList.contains('newbk')) return open('@book/new');
+    if (Q.edit && Q.draft) {
+      if (b?.classList.contains('bkflook')) return lookBookIntoForm(Q);
+      if (b?.classList.contains('bkphoto')) return box.querySelector('.bkfile').click();
+      if (b?.classList.contains('bknophoto')) { Q.draft.cover = ''; return reform(Q); }
+      return;
+    }
+    if (!o || !b) return;
+    if (b.classList.contains('bkstar')) { const n = rateFrom(e, b); return patchBook(o.id, { rating: o.rating === n ? 0 : n }); }
+    if (b.classList.contains('bkfav')) return patchBook(o.id, { fav: !o.fav });
+    if (b.classList.contains('bkstb')) return patchBook(o.id, x => bkStatus(x, b.dataset.st));
+    if (b.classList.contains('bkownb')) { const s = b.dataset.own; return patchBook(o.id, { own: o.own === s ? '' : s }); }
+    if (b.classList.contains('bkfmt')) { const f = b.dataset.f; return patchBook(o.id, x => ({ formats: (x.formats || []).includes(f) ? x.formats.filter(y => y !== f) : [...(x.formats || []), f] })); }
+    if (b.classList.contains('bklog')) {
+      const t = localDate();
+      return patchBook(o.id, x => { const had = (x.read || []).includes(t); return had ? { read: x.read.filter(d => d !== t) } : { read: [...(x.read || []), t], status: 'read', page: x.pages || x.page }; })
+        .then(s => s && s.read.includes(t) && toast(`Logged ${s.name} as finished today.`));
+    }
+    if (b.classList.contains('bkrelook')) return relookBook(Q, o);
+  });
+  box.addEventListener('change', e => {
+    if (!on()) return;
+    const t = e.target;
+    if (t.classList.contains('bkfile') && t.files?.[0]) { const f = t.files[0]; t.value = ''; return bookCover(Q, f); }
+    if (t.classList.contains('bkpage')) {
+      const o = books.get(bookId(Q.active)); if (!o) return;
+      const v = t.value.trim() === '' ? null : Math.max(0, Math.round(+t.value));
+      if (v != null && !Number.isFinite(v)) return;
+      return patchBook(o.id, { page: o.pages && v > o.pages ? o.pages : v }).then(s => { if (s?.pages && s.page >= s.pages && s.status === 'reading') toast('That is the last page.', 'I finished it today', () => Q.obj.querySelector('.bklog:not(.on)')?.click()); });
+    }
+    if (t.tagName === 'SELECT' && t.dataset.k && Q.draft) Q.draft[t.dataset.k] = t.value;
+  });
+  box.addEventListener('keydown', e => {
+    if (!on()) return;
+    if (e.key === 'Enter' && e.target.classList.contains('bkaddq')) { e.preventDefault(); e.stopPropagation(); addBookFrom(e.target.value, e.target); }
+    if (e.key === 'Enter' && e.target.classList.contains('bkpage')) { e.preventDefault(); e.target.blur(); }
+  }, true);
+  box.addEventListener('submit', e => { if (on() && e.target.classList.contains('bkadd')) { e.preventDefault(); e.stopImmediatePropagation(); const i = e.target.querySelector('.bkaddq'); addBookFrom(i.value, i); } }, true);
+  box.addEventListener('paste', e => { const t = e.target; if (on() && t.classList?.contains('bkaddq')) setTimeout(() => { if (isWebAddr(t.value.trim())) addBookFrom(t.value, t); }, 0); });
 }
 
 // ---------- graph ----------
@@ -6894,7 +7838,7 @@ function atomicPaths() { return [...notes.keys()].filter(p => isAtomic(p) && !is
 function areaIcon(o, cls = '') { return tIcon({ ...o, color: o.color || 'leaf' }, cls); }
 // The object a path points at: { type, id, o }, or null for notes and lists of objects.
 function objRef(p) {
-  const pairs = [['person', personId], ['place', placeId], ['link', linkId], ['tracker', trackerId], ['list', listId], ['recipe', recipeId], ['area', areaId], ['custom', customId]];
+  const pairs = [['person', personId], ['place', placeId], ['link', linkId], ['tracker', trackerId], ['list', listId], ['recipe', recipeId], ['movie', movieId], ['book', bookId], ['area', areaId], ['custom', customId]];
   for (const [type, get] of pairs) { const id = get(p); if (id && id !== 'new') return { type, id, o: objMap(type).get(id) }; }
   return null;
 }
@@ -6964,7 +7908,7 @@ async function loadNoteAreas() {
 function areasChanged() {
   for (const Q of panes) {
     if (Q.active === '@areas' || Q.active === '@atomics' || Q.active === '@favorites' || areaId(Q.active)) { if (!Q.edit) paintPane(Q); }
-    else if (recipeId(Q.active) && !Q.edit) paintPane(Q);
+    else if ((recipeId(Q.active) || movieId(Q.active) || bookId(Q.active)) && !Q.edit) paintPane(Q);
     else if (isObj(Q.active) && !objRef(Q.active) && !Q.edit && !isNewObj(Q.active)) paintPane(Q);
     else if (objRef(Q.active)) { Q.obj.querySelector('.areabar.inobj')?.remove(); injectAreaBar(Q); }
     else renderAreaBar(Q);
@@ -7042,7 +7986,7 @@ function closeAreaPop() { const m = $('#areaPop'); if (m) m.hidden = true; apSta
 document.addEventListener('mousedown', e => { const m = $('#areaPop'); if (m && !m.hidden && !e.target.closest('#areaPop')) { m.hidden = true; apState = null; } });
 
 // ---------- what is filed under an area ----------
-const AREA_KINDS = [['person', 'People', 'i-person', personPath], ['place', 'Places', 'i-place', placePath], ['link', 'Links', 'i-link', linkPath], ['tracker', 'Trackers', 'i-track', trackerPath], ['list', 'Lists', 'i-list', listPath], ['recipe', 'Recipes', 'i-recipe', recipePath]];
+const AREA_KINDS = [['person', 'People', 'i-person', personPath], ['place', 'Places', 'i-place', placePath], ['link', 'Links', 'i-link', linkPath], ['tracker', 'Trackers', 'i-track', trackerPath], ['list', 'Lists', 'i-list', listPath], ['recipe', 'Recipes', 'i-recipe', recipePath], ['movie', 'Movies', 'i-movie', moviePath], ['book', 'Books', 'i-book', bookPath]];
 // path -> 'set' (filed under it) or 'link' (only links to it with [[name]]).
 function areaMembers(id) {
   const out = new Map();
@@ -7223,11 +8167,11 @@ async function loadNoteFavs() {
     if (typeof v === 'object' && !Array.isArray(v) && JSON.stringify(v) !== JSON.stringify(noteFavs)) { noteFavs = v; LS.set(K('cortexui.notefavs'), v); areasChanged(); }
   } catch {}
 }
-const FAV_KINDS = [['day', 'Daily notes', 'i-cal'], ['page', 'Pages', 'i-page'], ['atomic', 'Atomic notes', 'i-atom'], ['area', 'Areas', 'i-area'], ['person', 'People', 'i-person'], ['place', 'Places', 'i-place'], ['link', 'Links', 'i-link'], ['tracker', 'Trackers', 'i-track'], ['list', 'Lists', 'i-list'], ['recipe', 'Recipes', 'i-recipe']];
+const FAV_KINDS = [['day', 'Daily notes', 'i-cal'], ['page', 'Pages', 'i-page'], ['atomic', 'Atomic notes', 'i-atom'], ['area', 'Areas', 'i-area'], ['person', 'People', 'i-person'], ['place', 'Places', 'i-place'], ['link', 'Links', 'i-link'], ['tracker', 'Trackers', 'i-track'], ['list', 'Lists', 'i-list'], ['recipe', 'Recipes', 'i-recipe'], ['movie', 'Movies', 'i-movie'], ['book', 'Books', 'i-book']];
 const favKind = p => objRef(p)?.type || (isDaily(p) ? 'day' : isAtomic(p) ? 'atomic' : 'page');
 function favPaths() {
   const out = Object.keys(noteFavs).filter(p => (notes.has(p) && !isBlank(notes.get(p))) || isDaily(p));
-  for (const [type, path] of [['person', personPath], ['place', placePath], ['link', linkPath], ['tracker', trackerPath], ['list', listPath], ['recipe', recipePath], ['area', areaPath], ['custom', customPath]])
+  for (const [type, path] of [['person', personPath], ['place', placePath], ['link', linkPath], ['tracker', trackerPath], ['list', listPath], ['recipe', recipePath], ['movie', moviePath], ['book', bookPath], ['area', areaPath], ['custom', customPath]])
     for (const o of objMap(type).values()) if (o.fav) out.push(path(o.id));
   return out;
 }
@@ -7297,7 +8241,7 @@ function renderFavorites(Q) {
   const secs = FAV_KINDS.map(([k, title, ic]) => { const l = g.get(k); return l.length ? `<section class="psec wide"><h3>${title} <small>${l.length}</small></h3><div class="aritems">${l.map(p => item(k, p, ic)).join('')}</div></section>` : ''; }).join('');
   Q.obj.innerHTML = `<div class="ohead"><div class="otitle"><h1>Favorites</h1><p class="sub">${all.length ? plural(all.length, 'favorite') : 'No favorites yet'}</p></div></div>`
     + (all.length ? `<div class="psecs">${secs}</div>`
-      : `<div class="oempty"><svg class="big fav"><use href="#i-star"/></svg><p>Tick Favorite under Properties in the side panel of any day, page, atomic note, area, person, place, link, tracker, list or recipe, or tap the ☆ on its card. Everything you star gathers here, grouped by kind.</p></div>`);
+      : `<div class="oempty"><svg class="big fav"><use href="#i-star"/></svg><p>Tick Favorite under Properties in the side panel of any day, page, atomic note, area, person, place, link, tracker, list, recipe, movie or book, or tap the ☆ on its card. Everything you star gathers here, grouped by kind.</p></div>`);
 }
 function wireAreas(Q) {
   // The Areas row, on notes (above the text) and on object pages (under the header).
@@ -7363,10 +8307,10 @@ async function onRemote(ev) {
   if (ev.prefs?.includes('files-view')) loadFilesView();
   if (ev.all) return reloadAll();
   let changed = !!ev.files;
-  for (const id of ev.gone || []) if (people.delete(id) | places.delete(id) | links.delete(id) | trackers.delete(id) | lists.delete(id) | recipes.delete(id) | areas.delete(id) | defs.delete(id) | customs.delete(id)) changed = true;
+  for (const id of ev.gone || []) if (people.delete(id) | places.delete(id) | links.delete(id) | trackers.delete(id) | lists.delete(id) | recipes.delete(id) | movies.delete(id) | books.delete(id) | areas.delete(id) | defs.delete(id) | customs.delete(id)) changed = true;
   for (const id of ev.objects || []) {
     if (trkPending.get(id) || listPending.get(id) || rcPending.get(id)) continue; // a log write of ours is on its way; its answer brings the latest
-    try { const o = await api.getObject(id); if (trkPending.get(id) || listPending.get(id) || rcPending.get(id)) continue; people.delete(id); places.delete(id); links.delete(id); trackers.delete(id); lists.delete(id); recipes.delete(id); areas.delete(id); defs.delete(id); customs.delete(id); if (o) objMap(o.type)?.set(id, o); changed = true; } catch {}
+    try { const o = await api.getObject(id); if (trkPending.get(id) || listPending.get(id) || rcPending.get(id) || mvPending.get(id) || bkPending.get(id)) continue; people.delete(id); places.delete(id); links.delete(id); trackers.delete(id); lists.delete(id); recipes.delete(id); movies.delete(id); books.delete(id); areas.delete(id); defs.delete(id); customs.delete(id); if (o) objMap(o.type)?.set(id, o); changed = true; } catch {}
   }
   for (const p of ev.paths || []) {
     if (busy(p)) continue;
@@ -7397,6 +8341,10 @@ async function reloadAll() {
     if (JSON.stringify([...lss]) !== JSON.stringify([...lists])) { lists = lss; changed = true; }
     const rcs = new Map((j.objects || []).filter(o => o.type === 'recipe').map(o => [o.id, rcPending.get(o.id) ? recipes.get(o.id) || o : o]));
     if (JSON.stringify([...rcs]) !== JSON.stringify([...recipes])) { recipes = rcs; changed = true; }
+    const mvs = new Map((j.objects || []).filter(o => o.type === 'movie').map(o => [o.id, mvPending.get(o.id) ? movies.get(o.id) || o : o]));
+    if (JSON.stringify([...mvs]) !== JSON.stringify([...movies])) { movies = mvs; changed = true; }
+    const bks = new Map((j.objects || []).filter(o => o.type === 'book').map(o => [o.id, bkPending.get(o.id) ? books.get(o.id) || o : o]));
+    if (JSON.stringify([...bks]) !== JSON.stringify([...books])) { books = bks; changed = true; }
     const ars = new Map((j.objects || []).filter(o => o.type === 'area').map(o => [o.id, o]));
     if (JSON.stringify([...ars]) !== JSON.stringify([...areas])) { areas = ars; changed = true; }
     for (const [type, get, set] of [['objdef', () => defs, m => { defs = m; }], ['custom', () => customs, m => { customs = m; }]]) {
@@ -7536,7 +8484,7 @@ const SP = (() => {
     names = new Set(); namesFor = ix;
     const add = t => { for (const w of String(t || '').toLowerCase().split(/[^a-zÀ-ɏ'’]+/)) if (w) names.add(norm(w)); };
     for (const p of notes.keys()) add(nameOf(p));
-    for (const T of [people, places, links, trackers, lists, recipes, areas]) for (const o of T.values()) { add(o.name); if (o.nickname) add(o.nickname); }
+    for (const T of [people, places, links, trackers, lists, recipes, movies, books, areas]) for (const o of T.values()) { add(o.name); if (o.nickname) add(o.nickname); }
     return names;
   }
   function flush() {
@@ -8106,6 +9054,18 @@ function afFields(key) {
       nu('total', 'Total time (min)', p => O(p)?.total ?? ((O(p)?.prep || 0) + (O(p)?.cook || 0) || null)), nu('servings', 'Servings', p => O(p)?.servings ?? null),
       nu('calories', 'Calories', p => O(p)?.nutrition?.calories ?? null), dt('made', 'Last made', p => (O(p)?.made || []).at(-1) || ''), t('author', 'Author'),
       t('ingredients', 'Ingredients', p => (O(p)?.ingredients || []).map(x => x.t || '').join('\n')), ...afCommon(O)];
+    case '@movies': return [{ ...name, l: 'Title' }, ch('status', 'Status', p => MV_STATUS[O(p)?.status] || 'Not set', () => vals(movies).map(o => MV_STATUS[o.status] || 'Not set')), nu('year', 'Year', p => O(p)?.year ?? null),
+      ch('own', 'Collection', p => MV_OWN[O(p)?.own] || 'Not set', () => vals(movies).map(o => MV_OWN[o.own] || 'Not set')), mu('formats', 'Formats', p => O(p)?.formats || [], () => vals(movies).map(o => o.formats || [])),
+      mu('genres', 'Genres', p => O(p)?.genres || [], () => vals(movies).map(o => o.genres || [])), mu('directors', 'Director', p => O(p)?.directors || [], () => vals(movies).map(o => o.directors || [])),
+      t('cast', 'Cast', p => (O(p)?.cast || []).join('\n')), nu('rating', 'My rating', p => O(p)?.rating || null), nu('score', 'Score (of 10)', p => O(p)?.score ?? null),
+      nu('runtime', 'Runtime (min)', p => O(p)?.runtime ?? null), dt('watched', 'Last watched', p => (O(p)?.watched || []).at(-1) || ''),
+      mu('tags', 'Tags', p => O(p)?.tags || [], () => vals(movies).map(o => o.tags || [])), t('description', 'Description'), t('notes', 'Notes'), ...afCommon(O)];
+    case '@books': return [{ ...name, l: 'Title' }, ch('status', 'Status', p => BK_STATUS[O(p)?.status] || 'Not set', () => vals(books).map(o => BK_STATUS[o.status] || 'Not set')),
+      mu('authors', 'Author', p => O(p)?.authors || [], () => vals(books).map(o => o.authors || [])), nu('year', 'First published', p => O(p)?.year ?? null), nu('pages', 'Pages', p => O(p)?.pages ?? null),
+      ch('own', 'Your copy', p => BK_OWN[O(p)?.own] || 'Not set', () => vals(books).map(o => BK_OWN[o.own] || 'Not set')), mu('formats', 'Formats', p => O(p)?.formats || [], () => vals(books).map(o => o.formats || [])),
+      mu('genres', 'Genres', p => O(p)?.genres || [], () => vals(books).map(o => o.genres || [])), ch('publisher', 'Publisher', undefined, () => vals(books).map(o => o.publisher)), t('series', 'Series'),
+      nu('rating', 'My rating', p => O(p)?.rating || null), nu('score', "Readers' rating (of 5)", p => O(p)?.score ?? null), dt('read', 'Last finished', p => (O(p)?.read || []).at(-1) || ''), dt('started', 'Started reading', p => O(p)?.started || ''),
+      t('isbn', 'ISBN'), mu('tags', 'Tags', p => O(p)?.tags || [], () => vals(books).map(o => o.tags || [])), t('description', 'Description'), t('notes', 'Notes'), ...afCommon(O)];
     case '@lists': return [name, nu('left', 'Items still to get', p => O(p)?.items.filter(x => !x.done).length ?? 0), nu('count', 'Items', p => O(p)?.items.length ?? 0),
       t('items', 'Item', p => (O(p)?.items || []).filter(x => !x.done).map(x => x.text).join('\n')),
       mu('sections', 'Sections', p => (O(p)?.sections || []).map(s => s.name), () => vals(lists).map(o => (o.sections || []).map(s => s.name))), ...afCommon(O)];
@@ -8150,7 +9110,7 @@ function afFields(key) {
 }
 function afKind(p) {
   const r = objRef(p);
-  if (r) return r.type === 'custom' ? (cxDef(r.o?.def)?.name || 'Object') : ({ person: 'People', place: 'Places', link: 'Links', tracker: 'Trackers', list: 'Lists', recipe: 'Recipes', area: 'Areas' })[r.type];
+  if (r) return r.type === 'custom' ? (cxDef(r.o?.def)?.name || 'Object') : ({ person: 'People', place: 'Places', link: 'Links', tracker: 'Trackers', list: 'Lists', recipe: 'Recipes', movie: 'Movies', book: 'Books', area: 'Areas' })[r.type];
   return isDaily(p) ? 'Daily notes' : isAtomic(p) ? 'Atomic notes' : 'Pages';
 }
 const afSt = key => (afPrefs[key] ||= { m: 'all', r: [], v: '', views: [] });
@@ -8361,7 +9321,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pop.querySelector('.afcancel')?.click(); }
 }, true);
 // workspace pref 'page-layouts' as {type: {order: [section keys], hide: [section keys]}}.
-const BL_TYPES = [['person', personId, 'person'], ['place', placeId, 'place'], ['link', linkId, 'link'], ['tracker', trackerId, 'tracker'], ['recipe', recipeId, 'recipe'], ['area', areaId, 'area']];
+const BL_TYPES = [['person', personId, 'person'], ['place', placeId, 'place'], ['link', linkId, 'link'], ['tracker', trackerId, 'tracker'], ['recipe', recipeId, 'recipe'], ['movie', movieId, 'movie'], ['book', bookId, 'book'], ['area', areaId, 'area']];
 const blType = p => (p && BL_TYPES.find(([, f]) => f(p))?.[0]) || null;
 let blPrefs = {}, blEditing = null;
 async function loadBl() {
@@ -8421,7 +9381,7 @@ function blApply(Q) {
 }
 function blStart(Q) {
   if (customId(Q?.active) || cxListId(Q?.active)) { const id = customId(Q.active) ? customs.get(customId(Q.active))?.def : cxListId(Q.active); if (id) open('@objdef/' + id); return; }
-  if (!blType(Q?.active)) return toast('Open a person, place, link, tracker, recipe or area first.');
+  if (!blType(Q?.active)) return toast('Open a person, place, link, tracker, recipe, movie, book or area first.');
   if (Q.edit) return toast('Finish editing first.');
   blEditing = Q; paintPane(Q);
 }
@@ -8523,7 +9483,7 @@ function pickAccent(c) {
   saveSettings(c === CortexTheme.DEFAULT ? { accent: null, recent } : { accent: c, recent });
 }
 // The sidebar menu rows in Settings: every object, in sidebar order, with a Show switch.
-const ST_SIDE = { daily: ['Daily notes', 'i-cal'], favorites: ['Favorites', 'i-star'], areas: ['Areas', 'i-area'], pages: ['Pages', 'i-page'], atomics: ['Atomic notes', 'i-atom'], people: ['People', 'i-person'], places: ['Places', 'i-place'], links: ['Links', 'i-link'], files: ['Files', 'i-clip'], tasks: ['Tasks', 'i-check'], trackers: ['Trackers', 'i-track'], lists: ['Lists', 'i-list'], recipes: ['Recipes', 'i-recipe'], highlights: ['Highlights', 'i-hl'] };
+const ST_SIDE = { daily: ['Daily notes', 'i-cal'], favorites: ['Favorites', 'i-star'], areas: ['Areas', 'i-area'], pages: ['Pages', 'i-page'], atomics: ['Atomic notes', 'i-atom'], people: ['People', 'i-person'], places: ['Places', 'i-place'], links: ['Links', 'i-link'], files: ['Files', 'i-clip'], tasks: ['Tasks', 'i-check'], trackers: ['Trackers', 'i-track'], lists: ['Lists', 'i-list'], recipes: ['Recipes', 'i-recipe'], movies: ['Movies', 'i-movie'], books: ['Books', 'i-book'], highlights: ['Highlights', 'i-hl'] };
 function stSideRows() {
   const keys = [...orderedObjs(), ...cxDefs().filter(d => d.archived).map(d => 'c:' + d.id)];
   return keys.map(k => {
@@ -8544,7 +9504,7 @@ async function cxSetHidden(d, hide) {
   defs.set(saved.id, saved); renderObjList(); refreshOpen();
 }
 // The built-in objects whose pages can be rearranged, with where to find one to arrange.
-const ST_ARRANGE = [['person', 'People', 'i-person', () => people, personPath], ['place', 'Places', 'i-place', () => places, placePath], ['link', 'Links', 'i-link', () => links, linkPath], ['tracker', 'Trackers', 'i-track', () => trackers, trackerPath], ['recipe', 'Recipes', 'i-recipe', () => recipes, recipePath], ['area', 'Areas', 'i-area', () => areas, areaPath]];
+const ST_ARRANGE = [['person', 'People', 'i-person', () => people, personPath], ['place', 'Places', 'i-place', () => places, placePath], ['link', 'Links', 'i-link', () => links, linkPath], ['tracker', 'Trackers', 'i-track', () => trackers, trackerPath], ['recipe', 'Recipes', 'i-recipe', () => recipes, recipePath], ['movie', 'Movies', 'i-movie', () => movies, moviePath], ['book', 'Books', 'i-book', () => books, bookPath], ['area', 'Areas', 'i-area', () => areas, areaPath]];
 // Settings → AI lives in public/ai.js (CortexAI): connection, API tokens for the MCP connector, tools and approvals,
 // the test console and the activity log. It draws itself once and keeps its own state while open.
 function renderAI(Q) {
@@ -8678,10 +9638,10 @@ function actRows(p) {
 }
 const ACT_GROUPS = [
   ['days', 'Other days', 'i-cal'], ['pages', 'Pages', 'i-page'], ['atomic', 'Atomic notes', 'i-atom'], ['person', 'People', 'i-person'],
-  ['place', 'Places', 'i-place'], ['link', 'Links', 'i-link'], ['recipe', 'Recipes', 'i-recipe'], ['list', 'Lists', 'i-list'],
+  ['place', 'Places', 'i-place'], ['link', 'Links', 'i-link'], ['recipe', 'Recipes', 'i-recipe'], ['movie', 'Movies', 'i-movie'], ['book', 'Books', 'i-book'], ['list', 'Lists', 'i-list'],
   ['tracker', 'Trackers', 'i-track'], ['area', 'Areas', 'i-area'], ['custom', '', ''], ['objdef', 'Object types', 'i-gear'], ['file', 'Files', 'i-clip'], ['task', 'Tasks done', 'i-check']
 ];
-const OBJ_PATH = { person: personPath, place: placePath, link: linkPath, recipe: recipePath, list: listPath, tracker: trackerPath, area: areaPath, custom: customPath, objdef: cxListPath };
+const OBJ_PATH = { person: personPath, place: placePath, link: linkPath, recipe: recipePath, movie: moviePath, book: bookPath, list: listPath, tracker: trackerPath, area: areaPath, custom: customPath, objdef: cxListPath };
 function dayActItems(p) {
   const [from, to] = dayRange(p), inDay = t => t >= from && t <= to;
   const items = new Map(); // key -> { g, p, name, icon, isNew, t }
