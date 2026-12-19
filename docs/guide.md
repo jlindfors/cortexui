@@ -244,23 +244,6 @@ CortexUI checks spelling itself, so it works the same in every browser and in a 
 - Spelling: Hunspell en_US dictionary from [SCOWL](http://wordlist.aspell.net) (MIT/BSD, `public/vendor/dict/LICENSE-en_US.txt`), checked by [nspell](https://github.com/wooorm/nspell) (MIT) in a Web Worker (`public/vendor/spell-worker.js`, built with the editor).
 - Thesaurus: [WordNet 3.1](https://wordnet.princeton.edu) from Princeton University, under the WordNet license (`public/vendor/LICENSE-wordnet.txt`, the same terms for 3.0 and 3.1), packed into `public/vendor/thesaurus.json.gz` (about 4.6 MB, fetched the first time you ask for synonyms, then cached). To rebuild it: `npm i --no-save wordnet-db && node tools/build-thesaurus.js node_modules/wordnet-db/dict`.
 
-## Upgrading from Grove
-
-CortexUI used to be called Grove. An existing install keeps working:
-
-- The old `GROVE_*` settings are still read when the matching `CORTEXUI_*` one is not set.
-- The default username is now `admin`. If you never set your own (no `CORTEXUI_USER`, never changed in **Settings → Account**), signing in as `grove` or `cortexui` still works. A username you set yourself is kept as it is.
-- A data folder that has `grove.db` keeps using it; new installs get `cortexui.db`.
-- Settings kept in the browser are carried over the first time CortexUI opens.
-- The compose file now names its volume `cortexui-data`. To keep using the old `<project>_grove-data` volume, add a `docker-compose.override.yml` next to it:
-
-  ```yaml
-  volumes:
-    cortexui-data:
-      external: true
-      name: grove_grove-data
-  ```
-
 ## The editor
 
 Live mode is a rich-text editor (built on [Tiptap](https://tiptap.dev), MIT): you see headings, lists, tasks, tables, links and pictures, never markdown symbols. Every note is still saved as plain markdown, and Source mode shows it. The editor ships prebuilt as `public/vendor/editor.js`. To change it, edit `editor/editor.js` and rebuild:

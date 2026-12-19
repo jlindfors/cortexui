@@ -68,11 +68,25 @@ function cleanRel(rel) {
 const toPosix = p => p.split(path.sep).join('/');
 
 // ---------- database ----------
-// cortexui.db (grove.db in older data folders) lists the workspaces. Each workspace is its own database file (workspace-<id>.db) holding
+// cortexui.db lists the workspaces. Each workspace is its own database file (workspace-<id>.db) holding
 // its notes, objects and files, so a workspace can be backed up, moved or shared on its own.
 fs.mkdirSync(DATA, { recursive: true });
-// Data folders made before the rename keep their grove.db.
-const REG_FILE = fs.existsSync(path.join(DATA, 'grove.db')) ? path.join(DATA, 'grove.db') : path.join(DATA, 'cortexui.db');
+// Data folders made before the rename have grove.db: rename it to cortexui.db once. Opening and closing it
+// first folds any pending -wal changes into the file, so only the one file has to move.
+// If both exist, something unusual happened, so leave the files alone and keep using grove.db as before.
+const REG_FILE = (() => {
+  const oldF = path.join(DATA, 'grove.db'), newF = path.join(DATA, 'cortexui.db');
+  if (!fs.existsSync(oldF)) return newF;
+  if (fs.existsSync(newF)) return oldF;
+  try {
+    const db = new DatabaseSync(oldF); db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); db.close();
+    if (fs.existsSync(oldF + '-wal') && fs.statSync(oldF + '-wal').size > 0) throw new Error('grove.db-wal still has changes');
+    for (const ext of ['-wal', '-shm']) fs.rmSync(oldF + ext, { force: true });
+    fs.renameSync(oldF, newF);
+    console.log('Renamed grove.db to cortexui.db.');
+    return newF;
+  } catch (e) { console.warn('Could not rename grove.db, still using it:', e.message); return fs.existsSync(oldF) ? oldF : newF; }
+})();
 const REG = new DatabaseSync(REG_FILE);
 REG.exec(`
   PRAGMA journal_mode = WAL;

@@ -57,7 +57,7 @@ Put CortexUI behind HTTPS (Caddy, Traefik, Nginx Proxy Manager…) if it can be 
 
 ## More
 
-The [guide](docs/guide.md) covers every feature in detail, plus settings, importing an Obsidian vault, keyboard shortcuts, the API, building from source and upgrading from Grove.
+The [guide](docs/guide.md) covers every feature in detail, plus settings, importing an Obsidian vault, keyboard shortcuts, the API and building from source.
 
 ## License
 
