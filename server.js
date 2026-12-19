@@ -490,7 +490,7 @@ function cleanRecipe(d) {
     servings: num(d.servings, 0.01, 10000), yieldText: str(d.yieldText, 100).trim(), portions: num(d.portions, 0.01, 10000),
     prep: num(d.prep, 0, 1e6), cook: num(d.cook, 0, 1e6), total: num(d.total, 0, 1e6),
     category: str(d.category, 100).trim(), cuisine: str(d.cuisine, 100).trim(), tags: strList(d.tags, 50),
-    rating: Math.round(num(d.rating, 0, 5) ?? 0), fav: d.fav === true,
+    rating: Math.round((num(d.rating, 0, 5) ?? 0) * 2) / 2, fav: d.fav === true,
     ingredients: recipeLines(d.ingredients, 500, 500), steps: recipeLines(d.steps, 300, 5000), nutrition,
     made: [...new Set(Array.isArray(d.made) ? d.made.filter(date) : [])].sort().slice(-2000), notes: str(d.notes, 200000)
   };
@@ -510,7 +510,7 @@ function cleanMovie(d) {
     score: score == null ? null : Math.round(score * 10) / 10, scoreOf: str(d.scoreOf, 60).trim(),
     imdb: /^tt\d{5,10}$/.test(d.imdb || '') ? d.imdb : '', tmdb: /^\d{1,10}$/.test(String(d.tmdb ?? '')) ? String(d.tmdb) : '', wikidata: /^Q\d{1,12}$/.test(d.wikidata || '') ? d.wikidata : '', wiki: str(d.wiki, 300).trim(),
     trailer: linkUrl(d.trailer), status: MOVIE_STATUS.includes(d.status) ? d.status : '', own: MOVIE_OWN.includes(d.own) ? d.own : '', formats: strList(d.formats, 10),
-    rating: Math.round(num(d.rating, 0, 5) ?? 0), tags: strList(d.tags, 50),
+    rating: Math.round((num(d.rating, 0, 5) ?? 0) * 2) / 2, tags: strList(d.tags, 50),
     watched: [...new Set(Array.isArray(d.watched) ? d.watched.filter(date) : [])].sort().slice(-2000), notes: str(d.notes, 200000)
   };
 }
