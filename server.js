@@ -682,12 +682,12 @@ function sniffImg(b) {
   return null;
 }
 // Downloads a picture into the workspace once; the same picture address is stored under the same name and reused.
-async function keepImage(W, src, stem, max, dir = 'links') {
+async function keepImage(W, src, stem, max, dir = 'links', headers = {}) {
   if (!src) return '';
   const key = crypto.createHash('sha1').update(src).digest('hex').slice(0, 12);
   for (const ext of new Set(Object.values(IMG_EXT))) { const rel = `${ATT_DIR}/${dir}/${stem}-${key}${ext}`; if (W.Q.hasFile.get(rel)) return rel; }
   try {
-    const r = await fetchPublic(src, { max: max + 1, accept: 'image/avif,image/webp,image/png,image/svg+xml,image/*;q=0.8' });
+    const r = await fetchPublic(src, { max: max + 1, accept: 'image/avif,image/webp,image/png,image/svg+xml,image/*;q=0.8', headers });
     if (!r.data.length || r.data.length > max) return '';
     const ext = sniffImg(r.data) || IMG_EXT[r.type];
     if (!ext) return '';

@@ -4,7 +4,8 @@
 // Where the details come from:
 // - TMDB (themoviedb.org), when a TMDB API key is set (Settings → Objects → Movies, or CORTEXUI_TMDB_API_KEY).
 //   Free for personal use; the richest data (posters, cast, trailer, age rating, score).
-// - Otherwise Wikipedia and Wikidata, which need no key at all.
+// - Otherwise Wikipedia and Wikidata, which need no key at all. Film posters on Wikipedia are non-free pictures,
+//   which its API leaves out unless asked for (pilicense=any).
 // A pasted address works too: Wikipedia, IMDb and TMDB addresses are looked up by their id; any other page
 // (Letterboxd, say) is read for its schema.org Movie data, like recipe pages are.
 
@@ -71,7 +72,7 @@ module.exports = function movies(S) {
         note: x.original_title && x.original_title !== x.title ? x.original_title : '', overview: String(x.overview || '').slice(0, 240)
       })) };
     }
-    const j = await wiki({ action: 'query', generator: 'search', gsrsearch: `${q}${year ? ' ' + year : ''} hastemplate:"Infobox film"`, gsrlimit: 10, gsrnamespace: 0, prop: 'pageimages|description|pageprops', ppprop: 'wikibase_item', piprop: 'thumbnail', pithumbsize: 200 });
+    const j = await wiki({ action: 'query', generator: 'search', gsrsearch: `${q}${year ? ' ' + year : ''} hastemplate:"Infobox film"`, gsrlimit: 10, gsrnamespace: 0, prop: 'pageimages|description|pageprops', ppprop: 'wikibase_item', piprop: 'thumbnail', pithumbsize: 200, pilicense: 'any' });
     const pages = (j.query?.pages || []).sort((a, b) => (a.index || 0) - (b.index || 0));
     let results = pages.map(p => ({
       ref: 'wiki:' + p.title, title: bareTitle(p.title), year: yearOf(p.title.match(/\((\d{4})/)?.[1]) || yearOf(p.description),
@@ -118,7 +119,7 @@ module.exports = function movies(S) {
   const itemIds = (e, p, n = 30) => [...new Set(claimsOf(e, p).map(c => c.mainsnak.datavalue.value?.id).filter(Boolean))].slice(0, n);
   const strVal = (e, p) => claimsOf(e, p).map(c => c.mainsnak.datavalue.value).find(v => typeof v === 'string') || '';
   async function fromWiki(W, title, lang = 'en') {
-    const j = await wiki({ action: 'query', titles: title, redirects: 1, prop: 'pageprops|pageimages|extracts|info', ppprop: 'wikibase_item', piprop: 'thumbnail', pithumbsize: 600, exintro: 1, explaintext: 1, inprop: 'url' }, lang);
+    const j = await wiki({ action: 'query', titles: title, redirects: 1, prop: 'pageprops|pageimages|extracts|info', ppprop: 'wikibase_item', piprop: 'thumbnail', pithumbsize: 600, pilicense: 'any', exintro: 1, explaintext: 1, inprop: 'url' }, lang);
     const pg = j.query?.pages?.[0];
     if (!pg || pg.missing) throw fail('Wikipedia has no page called ' + title, 404);
     const lead = String(pg.extract || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
@@ -151,7 +152,7 @@ module.exports = function movies(S) {
         out.genres = [...new Set(L(ids.genres).map(g => g.replace(/\s+(film|movie|cinema)s?$/i, '').trim()).filter(Boolean).map(g => g[0].toUpperCase() + g.slice(1)))];
       } catch {}
     }
-    out.poster = pg.thumbnail?.source ? await keepImage(W, pg.thumbnail.source, slug(out.name), 8 * 1024 * 1024, 'movies') : '';
+    out.poster = pg.thumbnail?.source ? await keepImage(W, pg.thumbnail.source, slug(out.name), 8 * 1024 * 1024, 'movies', { 'user-agent': UA }) : '';
     out.backdrop = '';
     return out;
   }
@@ -209,7 +210,7 @@ module.exports = function movies(S) {
     if (!out.name) out.name = meta.title || host;
     if (!out.description) out.description = meta.description || '';
     try { img = img ? new URL(img, page.url).href : ''; } catch { img = ''; }
-    out.poster = await keepImage(W, img, slug(out.name), 8 * 1024 * 1024, 'movies');
+    out.poster = await keepImage(W, img, slug(out.name), 8 * 1024 * 1024, 'movies', { 'user-agent': UA });
     out.backdrop = '';
     return out;
   }
