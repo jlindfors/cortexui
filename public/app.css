@@ -2123,3 +2123,32 @@ button.mvp.linked{color:var(--person);font:inherit;padding:0;text-decoration:und
 .rcstars .st.h,.rate5 .rcstar.h{background:linear-gradient(90deg,var(--gold) 50%,color-mix(in srgb,var(--muted) 45%,transparent) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .rate5{display:inline-flex}
 .rate5 .rcstar.f{color:var(--gold)}
+/* ---------- Books (shares the Movies layout: mv* classes) ---------- */
+:root{--book:light-dark(#b0612a,#f0a76a)}
+.dchip.book,.wl.book,.ltam .mwl.book,.opt.isbook small{color:var(--book)}
+.md a.wl.book{border-bottom-color:color-mix(in srgb,var(--book) 40%,transparent)}
+.md a.wl.book:hover{background:color-mix(in srgb,var(--book) 12%,transparent)}
+#tree .hit.book b{color:#ffd6b5}
+#tmenu .isbook>i{color:var(--book)}
+.mvthumb.none.bk{background:linear-gradient(160deg,color-mix(in srgb,var(--book) 16%,var(--soft)),var(--soft));color:var(--book)}
+.mvfnone.bk{color:var(--book)}
+.bkadd svg{color:var(--book)}
+.mvbadge.want.bk{color:var(--book)}
+.mvbadge.reading{color:var(--book)}
+.bkbar{display:block;height:4px;background:color-mix(in srgb,var(--muted) 25%,transparent);border-radius:3px;overflow:hidden}
+.bkbar i{display:block;height:100%;background:var(--book);border-radius:3px}
+.card.bkcard>.bkbar{position:static;height:4px;border-radius:0}
+.bkby{margin:2px 0 4px;font-size:15.5px;color:var(--muted)}
+.bkby .mvp{color:var(--ink)}
+.bkby button.mvp.linked{color:var(--person)}
+.pview.book .mvstb.on{background:color-mix(in srgb,var(--book) 16%,var(--bg));color:var(--book)}
+.pview.book .mvstb.on[data-st=read]{background:color-mix(in srgb,var(--leaf) 14%,var(--bg));color:var(--leaf)}
+.pview.book .mvext a{color:var(--book)}
+.bkform .ohead .mvflook{border-color:color-mix(in srgb,var(--book) 45%,transparent);color:var(--book)}
+.bkform .ohead .mvflook:hover{background:color-mix(in srgb,var(--book) 10%,transparent)}
+.bkprog{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px;font-size:14px}
+.bkprog label{display:inline-flex;align-items:center;gap:6px}
+.bkprog input{width:78px;padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font:inherit}
+.bkprog .bkbar.big{flex:1;min-width:120px;max-width:260px;height:6px}
+.bkdesc p{margin:0 0 10px}
+.bkdesc p:last-child{margin-bottom:0}

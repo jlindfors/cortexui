@@ -651,7 +651,7 @@ function liveBox(opt) {
       acRich = { Q: Q || P, box, choose: st.choose }; placeAc({ x: st.x, y: st.y });
     },
     suggestKey: e => acKey(e),
-    slashItems: () => QUICK_TYPES.map(T => ({ k: 'new create add ' + T.keys, t: 'New ' + T.label, d: 'Name it now, add details later', start() { acMake = T.type; } })),
+    slashItems: () => slashTypes().map(T => ({ k: 'new create add ' + T.keys, t: 'New ' + T.label, d: 'Name it now, add details later', start() { acMake = T.type; } })),
     onFiles(list) { if (pasteMixed) return false; attach(list); return true; },
     pickFiles() { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.onchange = () => i.files.length && attach(i.files); i.click(); },
     onContextMenu: MQ ? info => onTextMenu(MQ, info) : undefined,
@@ -2641,6 +2641,8 @@ function quickPage(name) {
   toast(`Added ${nameOf(p)} to Pages.`, 'Open it', () => open(p));
 }
 const quickType = t => QUICK_TYPES.find(x => x.type === t);
+// The / menu lists New book before New link, so /book finds the book first (links answer to "bookmark").
+const slashTypes = () => { const l = QUICK_TYPES.filter(T => T.type !== 'book'), i = l.findIndex(T => T.type === 'link'), bk = quickType('book'); if (bk) l.splice(i < 0 ? l.length : i, 0, bk); return l; };
 const okName = n => !!n && n.length <= 200 && !/[\[\]|#^]/.test(n);
 // Saves a new object with only its name. The [[link]] is already in the note; it lights up once this is saved.
 async function quickCreate(type, name) {
@@ -2762,7 +2764,7 @@ function renderRich(Q) {
       },
       suggestKey: e => acKey(e),
       // / menu entries such as "New person": they start a [[ link that offers to create one.
-      slashItems: () => QUICK_TYPES.map(T => ({ k: 'new create add ' + T.keys, t: 'New ' + T.label, d: 'Name it now, add details later', start() { acMake = T.type; } })),
+      slashItems: () => slashTypes().map(T => ({ k: 'new create add ' + T.keys, t: 'New ' + T.label, d: 'Name it now, add details later', start() { acMake = T.type; } })),
       onFiles(list) { if (pasteMixed) return false; focusPane(Q); addFiles(list, Q); return true; },
       pickFiles() { pickAndAdd(Q); },
       onContextMenu: info => onTextMenu(Q, info),
@@ -3325,6 +3327,20 @@ function dxMovie(o, path) {
       dxProp('Watched', w.length && dxR(`${w.length === 1 ? 'Once' : w.length + ' times'}, last on ${dxDate(w[w.length - 1])}`)), dxProp('Source', o.url && [{ t: o.site || webLabel(o.url), href: o.url }]),
       o.tags?.length && { label: 'Tags', chips: o.tags }, dxAreas(path)],
     blocks: [...(o.tagline ? [{ p: [{ t: o.tagline, i: 1 }] }] : []), ...(o.description ? [{ p: dxR(o.description) }] : []), ...(o.cast?.length ? [dxH('Cast'), { p: dxR(o.cast.join(', ')) }] : []),
+      ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxTasks(t => t.links.includes(path)), ...dxMentions(path)]
+  };
+}
+function dxBook(o, path) {
+  const r = o.read || [];
+  return {
+    kind: 'Book', icon: '📚', photo: dxPhoto(o.cover), footer: 'Books',
+    props: [dxProp('By', o.authors?.length && dxR(o.authors.join(', '))), dxProp('First published', o.year && dxR(o.year)), dxProp('Status', BK_STATUS[o.status] && dxR(BK_STATUS[o.status] + (o.status === 'reading' && o.page ? `, on page ${o.page}${o.pages ? ' of ' + o.pages : ''}` : ''))),
+      dxProp('Your copy', BK_OWN[o.own] && dxR(BK_OWN[o.own] + (o.own === 'own' && o.formats?.length ? ' (' + o.formats.join(', ') + ')' : ''))), dxProp('Pages', o.pages && dxR(o.pages)),
+      dxProp('Publisher', o.publisher && dxR(o.publisher + (o.published ? ', ' + o.published : ''))), dxProp('ISBN', o.isbn && dxR(o.isbn)), dxProp('Series', o.series && dxR(o.series)),
+      o.genres?.length && { label: 'Genres', chips: o.genres }, o.rating ? { label: 'My rating', rating: o.rating, max: 5 } : null, dxProp(o.scoreOf ? o.scoreOf + ' rating' : "Readers' rating", o.score != null && dxR(o.score + ' / 5')),
+      dxProp('Finished', r.length && dxR(`${r.length === 1 ? 'Once' : r.length + ' times'}, last on ${dxDate(r[r.length - 1])}`)), dxProp('Source', o.url && [{ t: o.site || webLabel(o.url), href: o.url }]),
+      o.tags?.length && { label: 'Tags', chips: o.tags }, dxAreas(path)],
+    blocks: [...(o.subtitle ? [{ p: [{ t: o.subtitle, i: 1 }] }] : []), ...String(o.description || '').split(/\n{2,}/).filter(Boolean).map(t => ({ p: dxR(t) })),
       ...(o.notes?.trim() ? [dxH('Notes'), ...dxMd(o.notes)] : []), ...dxTasks(t => t.links.includes(path)), ...dxMentions(path)]
   };
 }
@@ -6498,9 +6514,6 @@ const bkTitle = o => o.name + (o.authors?.length && !String(o.name).includes(o.a
 const bkLooked = o => !!(o.year || o.description || o.cover || o.authors?.length || o.isbn);
 const bkCanLook = () => !!api.bookSearch;
 const bkPct = o => (o.pages && o.page ? Math.max(0, Math.min(100, Math.round(o.page / o.pages * 100))) : null);
-// Stars in halves: halfStars shows a rating, halfStarsIn lets you set one (each star has a left and a right half).
-const halfStars = n => (n ? `<span class="hstars" title="${n} of 5">${[1, 2, 3, 4, 5].map(i => `<i class="hst${n >= i ? ' full' : n >= i - 0.5 ? ' half' : ''}">★</i>`).join('')}</span>` : '');
-const halfStarsIn = (n, cls = '') => `<span class="hstarsin" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(i => `<span class="hst${n >= i ? ' full' : n >= i - 0.5 ? ' half' : ''}">★${[i - 0.5, i].map(v => `<button type="button" class="hsb ${cls}" data-n="${v}" aria-label="${v} star${v === 1 ? '' : 's'}" title="${v === n ? 'Clear rating' : 'Rate ' + v}"></button>`).join('')}</span>`).join('')}</span>`;
 // The same book already saved: matched by its ISBN, Open Library or Google Books id, or its web address.
 function bookSame(r, notId) {
   const k = r.url ? linkKey(r.url) : '';
@@ -6680,7 +6693,7 @@ function renderBooks(Q) {
     const thumb = o.cover ? `<span class="mvthumb"><img src="${esc(api.fileUrl(o.cover))}" alt="" loading="lazy"></span>` : `<span class="mvthumb none bk"><svg><use href="#i-book"/></svg><b>${esc(o.name)}</b></span>`;
     const pct = bkPct(o);
     const badge = o.status === 'read' ? '<span class="mvbadge watched" title="Read">✓</span>' : o.status === 'reading' ? `<span class="mvbadge reading" title="Reading">Reading${pct != null ? ` · ${pct}%` : ''}</span>` : o.status === 'want' ? '<span class="mvbadge want bk" title="Want to read">To read</span>' : '';
-    return `<button class="card mvcard bkcard" data-p="${esc(bookPath(o.id))}" data-s="${esc(hay)}" data-t="${esc(t.join('\n'))}">${thumb}${badge}${o.fav ? '<span class="rcfavb" title="Favorite">★</span>' : ''}${o.status === 'reading' && pct != null ? `<span class="bkbar"><i style="width:${pct}%"></i></span>` : ''}<span class="cbody"><b>${esc(o.name)}</b>${bkMeta(o) ? `<small>${esc(bkMeta(o))}</small>` : ''}${o.own ? `<small class="mvownc ${o.own}">${o.own === 'own' ? 'Owned' + (o.formats?.length ? ' · ' + esc(o.formats.join(', ')) : '') : 'Want it'}</small>` : ''}${o.rating ? halfStars(o.rating) : ''}</span></button>`;
+    return `<button class="card mvcard bkcard" data-p="${esc(bookPath(o.id))}" data-s="${esc(hay)}" data-t="${esc(t.join('\n'))}">${thumb}${badge}${o.fav ? '<span class="rcfavb" title="Favorite">★</span>' : ''}${o.status === 'reading' && pct != null ? `<span class="bkbar"><i style="width:${pct}%"></i></span>` : ''}<span class="cbody"><b>${esc(o.name)}</b>${bkMeta(o) ? `<small>${esc(bkMeta(o))}</small>` : ''}${o.own ? `<small class="mvownc ${o.own}">${o.own === 'own' ? 'Owned' + (o.formats?.length ? ' · ' + esc(o.formats.join(', ')) : '') : 'Want it'}</small>` : ''}${o.rating ? stars(o.rating) : ''}</span></button>`;
   };
   Q.obj.innerHTML = `<div class="ohead"><div class="otitle"><h1>Books</h1><p class="sub">${list.length ? `${plural(list.length, 'book')}${count.get(BK_STATUS.reading) ? ` · ${count.get(BK_STATUS.reading)} reading now` : ''}${count.get(BK_STATUS.want) ? ` · ${count.get(BK_STATUS.want)} to read` : ''}` : 'No books yet'}</p></div>`
     + (list.length ? `<label class="osearch"><svg><use href="#i-find"/></svg><input type="search" placeholder="Search titles, authors and genres" value="${esc(Q.pq)}" aria-label="Search books"></label>` : '')
@@ -6715,7 +6728,7 @@ function renderBook(Q) {
           <span class="mvst mvowng" role="group" aria-label="Your copy">${Object.entries(BK_OWN).map(([k, l]) => `<button class="mvownb bkownb${o.own === k ? ' on' : ''}" data-own="${k}" aria-pressed="${o.own === k}">${k === 'want' ? '♡ ' : '▣ '}${l}</button>`).join('')}</span></div>
         ${o.own === 'own' ? `<div class="mvfmts" role="group" aria-label="Formats you own"><small>Formats</small>${[...new Set([...BK_FORMATS, ...(o.formats || [])])].map(f => `<button class="mvfmt bkfmt${(o.formats || []).includes(f) ? ' on' : ''}" data-f="${esc(f)}" aria-pressed="${(o.formats || []).includes(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
         ${o.status === 'reading' ? `<div class="bkprog"><label>On page <input class="bkpage" type="number" inputmode="numeric" min="0" ${o.pages ? `max="${o.pages}"` : ''} value="${o.page ?? ''}" aria-label="The page you are on"></label>${o.pages ? `<span>of ${esc(o.pages.toLocaleString())}</span><span class="bkbar big"><i style="width:${pct || 0}%"></i></span><b>${pct || 0}%</b>` : ''}${o.started ? `<small class="rcmuted">Started ${esc(day(o.started))}</small>` : ''}</div>` : ''}
-        <div class="rcrate">${halfStarsIn(o.rating, 'bkstar')}
+        <div class="rcrate">${rateBtns(o.rating, 'bkstar')}
           ${o.score != null ? `<span class="mvscore" title="Readers' rating on ${esc(o.scoreOf || 'the source')}"><b>${esc(fmtNum(o.score, 1))}</b>/5 <small>${esc(o.scoreOf || '')}</small></span>` : ''}
           ${r.length ? `<small class="rcmuted">Read ${r.length === 1 ? 'once' : r.length === 2 ? 'twice' : r.length + ' times'}, last finished ${esc(day(r.at(-1)))}</small>` : ''}</div>
         ${o.description ? `<div class="rcdesc mvdesc bkdesc">${o.description.split(/\n{2,}/).map(p => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
@@ -6869,7 +6882,7 @@ function wireBooks(Q) {
       return;
     }
     if (!o || !b) return;
-    if (b.classList.contains('bkstar')) { const n = +b.dataset.n; return patchBook(o.id, { rating: o.rating === n ? 0 : n }); }
+    if (b.classList.contains('bkstar')) { const n = rateFrom(e, b); return patchBook(o.id, { rating: o.rating === n ? 0 : n }); }
     if (b.classList.contains('bkfav')) return patchBook(o.id, { fav: !o.fav });
     if (b.classList.contains('bkstb')) return patchBook(o.id, x => bkStatus(x, b.dataset.st));
     if (b.classList.contains('bkownb')) { const s = b.dataset.own; return patchBook(o.id, { own: o.own === s ? '' : s }); }
@@ -9001,6 +9014,12 @@ function afFields(key) {
       t('cast', 'Cast', p => (O(p)?.cast || []).join('\n')), nu('rating', 'My rating', p => O(p)?.rating || null), nu('score', 'Score (of 10)', p => O(p)?.score ?? null),
       nu('runtime', 'Runtime (min)', p => O(p)?.runtime ?? null), dt('watched', 'Last watched', p => (O(p)?.watched || []).at(-1) || ''),
       mu('tags', 'Tags', p => O(p)?.tags || [], () => vals(movies).map(o => o.tags || [])), t('description', 'Description'), t('notes', 'Notes'), ...afCommon(O)];
+    case '@books': return [{ ...name, l: 'Title' }, ch('status', 'Status', p => BK_STATUS[O(p)?.status] || 'Not set', () => vals(books).map(o => BK_STATUS[o.status] || 'Not set')),
+      mu('authors', 'Author', p => O(p)?.authors || [], () => vals(books).map(o => o.authors || [])), nu('year', 'First published', p => O(p)?.year ?? null), nu('pages', 'Pages', p => O(p)?.pages ?? null),
+      ch('own', 'Your copy', p => BK_OWN[O(p)?.own] || 'Not set', () => vals(books).map(o => BK_OWN[o.own] || 'Not set')), mu('formats', 'Formats', p => O(p)?.formats || [], () => vals(books).map(o => o.formats || [])),
+      mu('genres', 'Genres', p => O(p)?.genres || [], () => vals(books).map(o => o.genres || [])), ch('publisher', 'Publisher', undefined, () => vals(books).map(o => o.publisher)), t('series', 'Series'),
+      nu('rating', 'My rating', p => O(p)?.rating || null), nu('score', "Readers' rating (of 5)", p => O(p)?.score ?? null), dt('read', 'Last finished', p => (O(p)?.read || []).at(-1) || ''), dt('started', 'Started reading', p => O(p)?.started || ''),
+      t('isbn', 'ISBN'), mu('tags', 'Tags', p => O(p)?.tags || [], () => vals(books).map(o => o.tags || [])), t('description', 'Description'), t('notes', 'Notes'), ...afCommon(O)];
     case '@lists': return [name, nu('left', 'Items still to get', p => O(p)?.items.filter(x => !x.done).length ?? 0), nu('count', 'Items', p => O(p)?.items.length ?? 0),
       t('items', 'Item', p => (O(p)?.items || []).filter(x => !x.done).map(x => x.text).join('\n')),
       mu('sections', 'Sections', p => (O(p)?.sections || []).map(s => s.name), () => vals(lists).map(o => (o.sections || []).map(s => s.name))), ...afCommon(O)];

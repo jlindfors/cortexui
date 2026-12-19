@@ -188,7 +188,7 @@ module.exports = function books(S) {
     return {
       name: v.title || '', subtitle: v.subtitle || '', authors: (v.authors || []).slice(0, 10), year: yearOf(v.publishedDate), published: String(v.publishedDate || '').slice(0, 40),
       pages: v.pageCount || v.printedPageCount || null, publisher: v.publisher || '', isbn: isIsbn(i13) ? digits(i13) : isIsbn(i10) ? to13(i10) : '', isbn10: isIsbn(i10) ? digits(i10) : '',
-      genres: genres((v.categories || []).flatMap(c => String(c).split(/\s*\/\s*/).slice(-1))), language: LANGS[v.language] || '',
+      genres: genres((v.categories || []).flatMap(c => String(c).split(/\s*\/\s*/).filter(x => !/^general$/i.test(x)).slice(-1))), language: LANGS[v.language] || '',
       description: plain(v.description || '').split('\n').join('\n\n').slice(0, 5000), score: v.ratingsCount >= 5 && v.averageRating ? v.averageRating : null, scoreOf: v.ratingsCount >= 5 && v.averageRating ? 'Google Books' : '',
       gbid: x.id || '', url: v.canonicalVolumeLink || v.infoLink || (x.id ? `https://books.google.com/books?id=${x.id}` : ''), site: 'Google Books'
     };
