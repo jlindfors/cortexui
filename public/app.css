@@ -2117,3 +2117,9 @@ button.mvp.linked{color:var(--person);font:inherit;padding:0;text-decoration:und
 .mvfmt:hover{background:var(--hover)}
 .mvfmt.on{background:color-mix(in srgb,var(--gold) 16%,var(--bg));border-color:color-mix(in srgb,var(--gold) 45%,transparent);color:var(--gold)}
 .cbody small.mvownc{color:var(--gold)}
+/* Half-star ratings (recipes, movies) */
+.rcstars .st{color:color-mix(in srgb,var(--muted) 30%,transparent)}
+.rcstars .st.f{color:var(--gold)}
+.rcstars .st.h,.rate5 .rcstar.h{background:linear-gradient(90deg,var(--gold) 50%,color-mix(in srgb,var(--muted) 45%,transparent) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.rate5{display:inline-flex}
+.rate5 .rcstar.f{color:var(--gold)}

@@ -234,7 +234,7 @@
       const rows = props.map(p => {
         let v;
         if (p.chips) v = p.chips.map(c => run(` ${c} `, { shd: tint, c: ink, b: 1, sz: 19 })).join(run('  '));
-        else if (p.rating != null) v = run('★'.repeat(p.rating), { c: '#D99A00' }) + run('★'.repeat(Math.max(0, (p.max || 5) - p.rating)), { c: '#D1D5DB' });
+        else if (p.rating != null) { const full = Math.floor(p.rating), half = p.rating - full >= 0.5; v = run('★'.repeat(full), { c: '#D99A00' }) + (half ? run('½', { c: '#D99A00' }) : '') + run('★'.repeat(Math.max(0, (p.max || 5) - full - (half ? 1 : 0))), { c: '#D1D5DB' }); }
         else if (p.check != null) v = run(p.check ? '☑' : '☐', { font: SYM, c: p.check ? ink : '#6B7280' }) + run(p.check ? ' Yes' : ' No');
         else v = runs(p.runs, {}, R - 280);
         return `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(para(run(p.label, { sz: 18, c: '#6B7280' }), csp), L, '#F6F8FB')}${cell(para(v, csp), R)}</w:tr>`;

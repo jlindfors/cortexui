@@ -5642,7 +5642,16 @@ async function quickRecipe(raw) {
 }
 
 // ----- the Recipes page -----
-const stars = (n, cls = '') => (n ? `<span class="rcstars ${cls}" title="${n} of 5">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>` : '');
+// Ratings are 0 to 5 in half steps (3.5 = three and a half stars).
+const fmtRate = v => String(Math.floor(v) || (v % 1 ? '' : '0')) + (v % 1 ? '½' : '');
+const starRow = v => [1, 2, 3, 4, 5].map(i => `<span class="st${v >= i ? ' f' : v >= i - 0.5 ? ' h' : ''}">★</span>`).join('');
+const stars = (n, cls = '') => (n ? `<span class="rcstars ${cls}" title="${fmtRate(n)} of 5">${starRow(n)}</span>` : '');
+// Stars to tap: the left half of a star gives a half star. Tapping the rating it already has clears it.
+const rateBtns = (v, cls) => `<span class="rate5" role="group" aria-label="Your rating" data-v="${v || 0}" title="${v ? fmtRate(v) + ' of 5. Tap the left half of a star for a half star' : 'Tap the left half of a star for a half star'}">${[1, 2, 3, 4, 5].map(n => `<button class="rcstar ${cls}${v >= n ? ' f' : v >= n - 0.5 ? ' h' : ''}" data-n="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</span>`;
+const rateFrom = (e, b) => { const n = +b.dataset.n; if (!e.clientX && !e.clientY) return n; const r = b.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 ? n - 0.5 : n; };
+const paintRate = (g, v) => g.querySelectorAll('.rcstar').forEach(b => { const n = +b.dataset.n; b.classList.toggle('f', v >= n); b.classList.toggle('h', v < n && v >= n - 0.5); });
+document.addEventListener('mousemove', e => { const b = e.target.closest?.('.rate5 .rcstar'); if (b) paintRate(b.parentNode, rateFrom(e, b)); });
+document.addEventListener('mouseout', e => { const g = e.target.closest?.('.rate5'); if (g && !g.contains(e.relatedTarget)) paintRate(g, +g.dataset.v || 0); });
 function recipeMeta(o) {
   const t = recipeTime(o), k = kcalPortion(o);
   return [t != null ? fmtMin(t) : '', o.servings ? plural(o.servings, 'serving') : '', k != null ? `${fmtNum(k, 0)} kcal${o.portions && o.portions !== o.servings ? ' a portion' : ''}` : ''].filter(Boolean).join(' · ');
@@ -5717,7 +5726,7 @@ function renderRecipe(Q) {
   Q.obj.innerHTML = `<article class="pview recipe${S.cook ? ' cooking' : ''}">
     ${o.photo ? `<div class="rchero"><img src="${esc(api.fileUrl(o.photo))}" alt=""></div>` : ''}
     <div class="phead"><div class="pname"><h1>${esc(o.name)}</h1><p class="sub">${o.url ? `<a${go}>${esc(o.site || webLabel(o.url))}</a>` : ''}${o.author ? `${o.url ? ' · ' : ''}by ${esc(o.author)}` : ''}${!o.url && !o.author ? 'Recipe' : ''}</p>
-      <div class="rcrate"><span class="rcstarsin" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(n => `<button class="rcstar${n <= o.rating ? ' on' : ''}" data-n="${n}" aria-label="${n} star${n > 1 ? 's' : ''}" title="${n === o.rating ? 'Clear rating' : 'Rate ' + n}">★</button>`).join('')}</span>${madeTxt ? `<small class="rcmuted">${madeTxt}</small>` : ''}</div></div>
+      <div class="rcrate">${rateBtns(o.rating, 'rcrstar')}${madeTxt ? `<small class="rcmuted">${madeTxt}</small>` : ''}</div></div>
       <button class="rcfav${o.fav ? ' on' : ''}" aria-pressed="${o.fav}" title="${o.fav ? 'Remove from favorites' : 'Add to favorites'}">${o.fav ? '★' : '☆'}</button>
       <button class="rcmade${madeToday ? ' on' : ''}" title="${madeToday ? 'Take back today' : 'Log that you made this today'}">${madeToday ? 'Made today ✓' : 'I made this'}</button>
       ${o.url ? `<a class="lopen rcsrc"${go}>Source</a>` : ''}<button class="pedit">Edit</button></div>
@@ -5977,7 +5986,7 @@ function wireRecipes(Q) {
     if (b.classList.contains('rcmul')) return setServ(o, baseServ(o) * +b.dataset.k);
     if (b.classList.contains('rcreset')) return setServ(o, baseServ(o));
     if (b.classList.contains('rcporreset')) return patchSoon(o.id, { portions: null });
-    if (b.classList.contains('rcstar')) { const n = +b.dataset.n; return patchRecipe(o.id, { rating: o.rating === n ? 0 : n }); }
+    if (b.classList.contains('rcstar')) { const n = rateFrom(e, b); return patchRecipe(o.id, { rating: o.rating === n ? 0 : n }); }
     if (b.classList.contains('rcfav')) return patchRecipe(o.id, { fav: !o.fav });
     if (b.classList.contains('rcmade')) { const t = localDate(); return patchRecipe(o.id, x => ({ made: (x.made || []).includes(t) ? x.made.filter(d => d !== t) : [...(x.made || []), t] })).then(s => s && s.made.includes(t) && toast(`Logged ${s.name} for today.`)); }
     if (b.classList.contains('rccook')) return setCook(Q, !Q.rc.cook);
@@ -6175,7 +6184,6 @@ function relookMovie(Q, o) {
 }
 
 // ----- the Movies page -----
-const mvStars = (n) => (n ? `<span class="rcstars" title="${n} of 5">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>` : '');
 function mvMeta(o) { return [o.year, o.runtime ? fmtMin(o.runtime) : '', o.genres?.slice(0, 2).join(', ')].filter(Boolean).join(' · '); }
 function mvHits(q, pq, cur) {
   if (q.startsWith('#')) return '';
@@ -6195,7 +6203,7 @@ function renderMovies(Q) {
     const t = [MV_STATUS[o.status], MV_OWN[o.own], ...(o.genres || []), ...(o.tags || [])].filter(Boolean); if (o.fav) t.push('★');
     const thumb = o.poster ? `<span class="mvthumb"><img src="${esc(api.fileUrl(o.poster))}" alt="" loading="lazy"></span>` : `<span class="mvthumb none"><svg><use href="#i-movie"/></svg><b>${esc(o.name)}</b></span>`;
     const badge = o.status === 'watched' ? '<span class="mvbadge watched" title="Watched">✓</span>' : o.status === 'want' ? '<span class="mvbadge want" title="On your watchlist">Watchlist</span>' : '';
-    return `<button class="card mvcard" data-p="${esc(moviePath(o.id))}" data-s="${esc(hay)}" data-t="${esc(t.join('\n'))}">${thumb}${badge}${o.fav ? '<span class="rcfavb" title="Favorite">★</span>' : ''}<span class="cbody"><b>${esc(o.name)}</b>${o.own ? `<small class="mvownc ${o.own}">${o.own === 'own' ? 'Owned' + (o.formats?.length ? ' · ' + esc(o.formats.join(', ')) : '') : 'Want it'}</small>` : ''}${mvMeta(o) ? `<small>${esc(mvMeta(o))}</small>` : ''}${o.rating ? mvStars(o.rating) : ''}</span></button>`;
+    return `<button class="card mvcard" data-p="${esc(moviePath(o.id))}" data-s="${esc(hay)}" data-t="${esc(t.join('\n'))}">${thumb}${badge}${o.fav ? '<span class="rcfavb" title="Favorite">★</span>' : ''}<span class="cbody"><b>${esc(o.name)}</b>${o.own ? `<small class="mvownc ${o.own}">${o.own === 'own' ? 'Owned' + (o.formats?.length ? ' · ' + esc(o.formats.join(', ')) : '') : 'Want it'}</small>` : ''}${mvMeta(o) ? `<small>${esc(mvMeta(o))}</small>` : ''}${o.rating ? stars(o.rating) : ''}</span></button>`;
   };
   Q.obj.innerHTML = `<div class="ohead"><div class="otitle"><h1>Movies</h1><p class="sub">${list.length ? `${plural(list.length, 'movie')}${count.get(MV_STATUS.want) ? ` · ${count.get(MV_STATUS.want)} on your watchlist` : ''}` : 'No movies yet'}</p></div>`
     + (list.length ? `<label class="osearch"><svg><use href="#i-find"/></svg><input type="search" placeholder="Search titles, people and genres" value="${esc(Q.pq)}" aria-label="Search movies"></label>` : '')
@@ -6269,7 +6277,7 @@ function renderMovie(Q) {
           <span class="mvst mvowng" role="group" aria-label="Collection">${Object.entries(MV_OWN).map(([k, l]) => `<button class="mvownb${o.own === k ? ' on' : ''}" data-own="${k}" aria-pressed="${o.own === k}">${k === 'want' ? '♡ ' : '▣ '}${l}</button>`).join('')}</span>
           ${o.trailer ? `<a class="mvtrailer" href="${esc(o.trailer)}" target="_blank" rel="noopener noreferrer">▶ Trailer</a>` : ''}</div>
         ${o.own === 'own' ? `<div class="mvfmts" role="group" aria-label="Formats you own"><small>Formats</small>${[...new Set([...MV_FORMATS, ...(o.formats || [])])].map(f => `<button class="mvfmt${(o.formats || []).includes(f) ? ' on' : ''}" data-f="${esc(f)}" aria-pressed="${(o.formats || []).includes(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
-        <div class="rcrate"><span class="rcstarsin" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(n => `<button class="rcstar mvstar${n <= o.rating ? ' on' : ''}" data-n="${n}" aria-label="${n} star${n > 1 ? 's' : ''}" title="${n === o.rating ? 'Clear rating' : 'Rate ' + n}">★</button>`).join('')}</span>
+        <div class="rcrate">${rateBtns(o.rating, 'mvstar')}
           ${o.score != null ? `<span class="mvscore" title="Score on ${esc(o.scoreOf || 'the source')}"><b>${esc(fmtNum(o.score, 1))}</b>/10 <small>${esc(o.scoreOf || '')}</small></span>` : ''}
           ${w.length ? `<small class="rcmuted">Watched ${w.length === 1 ? 'once' : w.length === 2 ? 'twice' : w.length + ' times'}, last ${esc(day(w.at(-1)))}</small>` : ''}</div>
         ${o.description ? `<p class="rcdesc mvdesc">${esc(o.description)}</p>` : ''}
@@ -6430,7 +6438,7 @@ function wireMovies(Q) {
       return;
     }
     if (!o || !b) return;
-    if (b.classList.contains('mvstar')) { const n = +b.dataset.n; return patchMovie(o.id, { rating: o.rating === n ? 0 : n }); }
+    if (b.classList.contains('mvstar')) { const n = rateFrom(e, b); return patchMovie(o.id, { rating: o.rating === n ? 0 : n }); }
     if (b.classList.contains('mvfav')) return patchMovie(o.id, { fav: !o.fav });
     if (b.classList.contains('mvstb')) { const s = b.dataset.st; return patchMovie(o.id, { status: o.status === s ? '' : s }); }
     if (b.classList.contains('mvownb')) { const s = b.dataset.own; return patchMovie(o.id, { own: o.own === s ? '' : s }); }
