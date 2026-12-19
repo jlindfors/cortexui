@@ -40,10 +40,10 @@
   const TONES = ['info', 'tip', 'warning', 'danger'];
   const LOG_KINDS = ['check', 'count', 'amount', 'rating'];
   // What a relation can point at: built-in objects, files, pages, or another custom object ('x:<definition id>').
-  const TARGETS = { person: 'People', place: 'Places', link: 'Links', recipe: 'Recipes', list: 'Lists', tracker: 'Trackers', area: 'Areas', file: 'Files', page: 'Pages' };
+  const TARGETS = { person: 'People', place: 'Places', link: 'Links', recipe: 'Recipes', movie: 'Movies', list: 'Lists', tracker: 'Trackers', area: 'Areas', file: 'Files', page: 'Pages' };
   const COLORS = ['leaf', 'person', 'place', 'link', 'ember', 'rose', 'sky', 'slate'];
   // Names and slash words the built-in objects already use.
-  const RESERVED = new Set(['person', 'people', 'place', 'places', 'link', 'links', 'tracker', 'trackers', 'list', 'lists', 'recipe', 'recipes', 'area', 'areas',
+  const RESERVED = new Set(['person', 'people', 'place', 'places', 'link', 'links', 'tracker', 'trackers', 'list', 'lists', 'recipe', 'recipes', 'movie', 'movies', 'area', 'areas',
     'atomic', 'atomics', 'page', 'pages', 'file', 'files', 'task', 'tasks', 'daily', 'favorite', 'favorites', 'highlight', 'highlights', 'note', 'notes', 'new', 'object', 'objects']);
   const SEPS = [' ', ' - ', ' / ', ' · ', ', ', ' | '];
 
@@ -256,10 +256,12 @@
       props: [P('contact', 'Contact', 'relation', { target: 'person' }), P('email', 'Email', 'email'), P('phone', 'Phone', 'phone'), P('site', 'Website', 'url'), P('stage', 'Stage', 'select', { choices: ['Lead', 'Active', 'Paused', 'Past'] }),
         P('rate', 'Rate', 'number', { unit: '$/h' }), P('hours', 'Hours', 'log', { kind: 'amount', unit: 'h', step: 0.5, ask: false }), P('notes', 'Notes', 'longtext', { ask: false })],
       list: { view: 'board', group: 'stage', fields: ['contact', 'rate'], sort: 'name', desc: false } },
-    { name: 'Movies', singular: 'Movie', icon: '🎬', color: 'rose', description: 'Films to watch and what I thought.',
-      props: [P('poster', 'Poster', 'image'), P('year', 'Year', 'number'), P('genre', 'Genre', 'multi', { choices: ['Drama', 'Comedy', 'Action', 'Sci-fi', 'Horror', 'Documentary', 'Animation'] }), P('seen', 'Seen', 'checkbox'),
-        P('rating', 'Rating', 'rating', { ask: false }), P('watched', 'Watched on', 'date', { ask: false }), P('notes', 'Notes', 'longtext', { ask: false })],
-      list: { view: 'gallery', fields: ['year', 'rating'], sort: 'name', desc: false } },
+    // Movies are built in (with lookup); this template is for series.
+    { name: 'TV shows', singular: 'TV show', icon: '📺', color: 'rose', description: 'Series to watch and where I am in them.',
+      props: [P('poster', 'Poster', 'image'), P('year', 'Year', 'number'), P('genre', 'Genre', 'multi', { choices: ['Drama', 'Comedy', 'Action', 'Sci-fi', 'Crime', 'Documentary', 'Animation'] }),
+        P('status', 'Status', 'select', { choices: ['Want to watch', 'Watching', 'Waiting for next season', 'Finished', 'Dropped'] }), P('season', 'Season', 'number', { ask: false }),
+        P('rating', 'Rating', 'rating', { ask: false }), P('notes', 'Notes', 'longtext', { ask: false })],
+      list: { view: 'gallery', fields: ['year', 'status'], sort: 'name', desc: false } },
     { name: 'Workouts', singular: 'Workout', icon: '🏋️', color: 'ember', description: 'Routines and how often I do them.',
       props: [P('kind', 'Kind', 'select', { choices: ['Strength', 'Cardio', 'Mobility'] }), P('steps', 'Exercises', 'items', { check: true, numbered: true }), P('done', 'Done', 'log', { kind: 'check', daily: true, ask: false }), P('notes', 'Notes', 'longtext', { ask: false })],
       list: { view: 'cards', fields: ['kind', 'done'], sort: 'name', desc: false } }
