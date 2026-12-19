@@ -9,7 +9,7 @@ const MODERN = ['2026-07-28'];
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const SUPPORTED = [...MODERN, ...LEGACY];
 const VKEY = 'io.modelcontextprotocol/protocolVersion';
-const INSTRUCTIONS = "CortexUI is the user's notes app: daily notes (a journal page per day), pages, and objects such as people, places, links, lists, recipes, movies, trackers, areas and custom objects. Search before saying something is missing. Write Markdown when adding text: \"- [ ] task\" makes a task and [[Name]] links a person, page or object. Call list_object_types before creating a custom object.";
+const INSTRUCTIONS = "CortexUI is the user's notes app: daily notes (a journal page per day), pages, and objects such as people, places, links, lists, recipes, movies, books, trackers, areas and custom objects. Search before saying something is missing. Write Markdown when adding text: \"- [ ] task\" makes a task and [[Name]] links a person, page or object. Call list_object_types before creating a custom object.";
 
 const rpcError = (id, code, message, data) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message, ...(data ? { data } : {}) } });
 const unb64 = v => { const m = /^=\?base64\?(.*)\?=$/.exec(v || ''); return m ? Buffer.from(m[1], 'base64').toString('utf8') : v; };

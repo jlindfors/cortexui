@@ -16,7 +16,7 @@ module.exports = function makeTools(S) {
   const baseName = p => String(p).split('/').pop();
   const iso = t => (t ? new Date(t).toISOString() : null);
   const lc = s => String(s || '').toLowerCase();
-  const BUILTIN = { person: 'People', place: 'Places', link: 'Links', list: 'Lists', recipe: 'Recipes', movie: 'Movies', tracker: 'Trackers', area: 'Areas' };
+  const BUILTIN = { person: 'People', place: 'Places', link: 'Links', list: 'Lists', recipe: 'Recipes', movie: 'Movies', book: 'Books', tracker: 'Trackers', area: 'Areas' };
   const MAX_TEXT = 100000;
 
   // ---------- dates in the owner's time zone ----------
@@ -136,10 +136,10 @@ module.exports = function makeTools(S) {
   const TOOLS = [
     {
       name: 'search', title: 'Search', write: false,
-      description: 'Search notes (daily notes and pages) and objects (people, places, links, lists, recipes, movies, trackers, areas and custom objects) by words. Every word must appear. Leave query empty to list the most recently changed items, optionally of one type.',
+      description: 'Search notes (daily notes and pages) and objects (people, places, links, lists, recipes, movies, books, trackers, areas and custom objects) by words. Every word must appear. Leave query empty to list the most recently changed items, optionally of one type.',
       input: { type: 'object', additionalProperties: false, properties: {
         query: { type: 'string', maxLength: 300, description: 'Words to look for. Empty: most recently changed.' },
-        type: { type: 'string', maxLength: 60, description: 'Only this kind: note, daily, page, person, place, link, list, recipe, movie, tracker, area, or the name of a custom object (see list_object_types).' },
+        type: { type: 'string', maxLength: 60, description: 'Only this kind: note, daily, page, person, place, link, list, recipe, movie, book, tracker, area, or the name of a custom object (see list_object_types).' },
         limit: { type: 'integer', minimum: 1, maximum: 50, description: 'How many results (default 20, at most 50).' }
       } },
       run(W, a) {
@@ -249,6 +249,7 @@ module.exports = function makeTools(S) {
             list: 'A checklist such as a shopping list. fields: items (list of text). Add to an existing list with add_to_list.',
             recipe: 'fields: description, servings, ingredients (list of lines), steps (list of lines), category, cuisine, tags. text = notes.',
             movie: 'fields: year, description, genres (list), directors (list), cast (list), runtime (minutes), status (want = on the watchlist, or watched), own (want = want to buy it, own = in my collection), formats (list: 4K, Blu-ray, DVD, Digital), rating (0-5 in half steps, like 3.5), watched (list of YYYY-MM-DD days), tags. text = notes.',
+            book: 'fields: authors (list), year, pages, publisher, isbn, genres (list), description, status (want = want to read, reading, or read), page (current page while reading), own (want = want to buy it, own = on my shelf), formats (list: Hardcover, Paperback, Ebook, Audiobook), rating (0-5 in half steps, like 3.5), read (list of YYYY-MM-DD days finished), tags. text = notes.',
             area: 'A part of life or work (Health, Home). fields: description.',
             tracker: 'fields: kind (check, count, amount, measure, time, rating), unit, target. text = notes.'
           },
@@ -259,9 +260,9 @@ module.exports = function makeTools(S) {
     },
     {
       name: 'create_entry', title: 'Create an entry', write: true,
-      description: 'Create a page or an object of any type: person, place, link, list, recipe, movie, area, tracker, or a custom object by its name (see list_object_types). Nothing existing is changed.',
+      description: 'Create a page or an object of any type: person, place, link, list, recipe, movie, book, area, tracker, or a custom object by its name (see list_object_types). Nothing existing is changed.',
       input: { type: 'object', additionalProperties: false, required: ['type'], properties: {
-        type: { type: 'string', maxLength: 60, description: 'page, person, place, link, list, recipe, movie, area, tracker, or a custom object name such as "Books".' },
+        type: { type: 'string', maxLength: 60, description: 'page, person, place, link, list, recipe, movie, book, area, tracker, or a custom object name such as "Cases".' },
         name: { type: 'string', maxLength: 300, description: 'Its name or title (a path for a page). Custom objects that build their title from properties can leave it out.' },
         fields: { type: 'object', description: 'Properties by name, as list_object_types describes them.' },
         text: { type: 'string', maxLength: 200000, description: 'Body text in Markdown: the page itself, or the notes of an object.' }

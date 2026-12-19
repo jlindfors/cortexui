@@ -51,7 +51,7 @@ const MIME = {
 // audio, video and plain text); everything else is always downloaded.
 const VIEWABLE = /^(image|audio|video)\/|^application\/pdf$/;
 const TEXT_EXT = new Set(['.txt', '.md', '.csv', '.tsv', '.log', '.json', '.xml', '.yml', '.yaml', '.ini', '.conf']);
-const OBJECT_TYPES = new Set(['person', 'place', 'link', 'tracker', 'list', 'recipe', 'movie', 'area', 'objdef', 'custom']);
+const OBJECT_TYPES = new Set(['person', 'place', 'link', 'tracker', 'list', 'recipe', 'movie', 'book', 'area', 'objdef', 'custom']);
 // Lists share their rules with the page, so a change looks the same before and after the server has it.
 const LISTS = require('./public/listops.js');
 // Custom objects (types the user designs) share their rules with the page too.
@@ -523,11 +523,33 @@ function cleanArea(d) {
   };
 }
 // The areas an object is filed under, by id. Every object type has them; notes keep theirs in the note-areas setting.
+// A book: its details (filled in by a lookup, see books.js, or by hand) and what you make of it.
+// status: 'want' (to read), 'reading', 'read' or ''. read: the days you finished it. page: where you are while reading.
+// score: the readers' rating out of 5. rating: yours, 0 to 5 in half stars.
+const BOOK_STATUS = ['want', 'reading', 'read'];
+// own: your copy of it: 'want' (on the wish list), 'own' (on your shelf) or ''. formats: Hardcover, Paperback, Ebook, Audiobook…
+const BOOK_OWN = ['want', 'own'];
+const isbnOk = v => /^(97[89]\d{10}|\d{9}[\dX])$/.test(String(v || ''));
+function cleanBook(d) {
+  const year = num(d.year, -3000, 2200), pages = num(d.pages, 1, 100000), page = num(d.page, 0, 100000), score = num(d.score, 0, 5);
+  return {
+    cover: str(d.cover, 1000), url: linkUrl(d.url), site: str(d.site, 200).trim(), subtitle: str(d.subtitle, 300).trim(),
+    authors: strList(d.authors, 20), year: year == null ? null : Math.round(year), published: str(d.published, 40).trim(), pages: pages == null ? null : Math.round(pages),
+    publisher: str(d.publisher, 200).trim(), isbn: isbnOk(d.isbn) ? d.isbn : '', isbn10: isbnOk(d.isbn10) && String(d.isbn10).length === 10 ? d.isbn10 : '',
+    genres: strList(d.genres, 20), language: str(d.language, 100).trim(), series: str(d.series, 200).trim(), description: str(d.description, 5000).trim(),
+    score: score == null ? null : Math.round(score * 10) / 10, scoreOf: str(d.scoreOf, 60).trim(),
+    olid: /^OL\d{1,12}W$/.test(d.olid || '') ? d.olid : '', gbid: /^[\w-]{4,40}$/.test(d.gbid || '') ? d.gbid : '',
+    status: BOOK_STATUS.includes(d.status) ? d.status : '', own: BOOK_OWN.includes(d.own) ? d.own : '', formats: strList(d.formats, 10),
+    page: page == null ? null : Math.round(page), started: date(d.started),
+    rating: Math.round((num(d.rating, 0, 5) ?? 0) * 2) / 2, tags: strList(d.tags, 50),
+    read: [...new Set(Array.isArray(d.read) ? d.read.filter(date) : [])].sort().slice(-2000), notes: str(d.notes, 200000)
+  };
+}
 const areaIds = v => [...new Set(strList(v, 50).filter(x => /^[a-z0-9]{6,32}$/.test(x)))];
 const withFiles = clean => d => ({ ...clean(d), files: strList(d.files, 500).map(f => cleanRel(f)).filter(Boolean), areas: areaIds(d.areas), fav: d.fav === true });
 // Custom entries keep their values as cleaned when saved (they need their definition to be cleaned again).
 const cleanCustom = d => ({ def: str(d.def, 40), v: d.v && typeof d.v === 'object' && !Array.isArray(d.v) ? d.v : {}, b: OD.cleanBlockData(d.b), manual: d.manual === true });
-const CLEAN = { objdef: d => OD.cleanDef(d), custom: withFiles(cleanCustom), person: withFiles(cleanPerson), place: withFiles(cleanPlace), link: withFiles(cleanLink), tracker: withFiles(cleanTracker), list: withFiles(LISTS.clean), recipe: withFiles(cleanRecipe), movie: withFiles(cleanMovie), area: withFiles(cleanArea) };
+const CLEAN = { objdef: d => OD.cleanDef(d), custom: withFiles(cleanCustom), person: withFiles(cleanPerson), place: withFiles(cleanPlace), link: withFiles(cleanLink), tracker: withFiles(cleanTracker), list: withFiles(LISTS.clean), recipe: withFiles(cleanRecipe), movie: withFiles(cleanMovie), book: withFiles(cleanBook), area: withFiles(cleanArea) };
 // ---------- custom objects ----------
 // A type definition ('objdef', named by its plural) and its entries ('custom': { def, v }). See public/objdefs.js.
 const entriesOf = (W, defId) => W.Q.byType.all('custom').filter(r => { try { return JSON.parse(r.data).def === defId; } catch { return false; } });
@@ -549,7 +571,10 @@ function putCustom(W, o) {
     data = OD.cleanDef(o);
     if (!data.singular) data.singular = name.replace(/s$/i, '') || name;
     if (!data.key) return { status: 400, body: 'Give the object a name with some letters or numbers in it.' };
-    if (OD.RESERVED.has(data.key) || OD.RESERVED.has(OD.keyOf(name))) return { status: 400, body: `${name} is already a built-in object. Pick another name.` };
+    // A name a later version made built-in (Movies, Books) stays usable by the object that already had it.
+    let had = null; if (cur) try { had = { key: JSON.parse(cur.data).key, name: cur.name }; } catch {}
+    const kept = had && had.key === data.key && OD.keyOf(had.name) === OD.keyOf(name);
+    if (!kept && (OD.RESERVED.has(data.key) || OD.RESERVED.has(OD.keyOf(name)))) return { status: 400, body: `${name} is already a built-in object. Pick another name.` };
     for (const r of W.Q.byType.all('objdef')) {
       if (r.id === id) continue;
       let k = ''; try { k = JSON.parse(r.data).key; } catch {}
@@ -833,6 +858,9 @@ async function recipeImport(W, href) {
 // ---------- movies (lookup by name, or by a web address; see movies.js) ----------
 const MOVIES = require('./movies')({ fetchPublic, keepImage, readMeta, plain, typesOf, minutes, firstText, getMeta: RQ.getMeta, setMeta: RQ.setMeta, env, version: require('./package.json').version, linkUrl });
 
+// ---------- books (lookup by title, author or ISBN, or by a web address; see books.js) ----------
+const BOOKS = require('./books')({ fetchPublic, keepImage, readMeta, plain, typesOf, firstText, env, version: require('./package.json').version, linkUrl });
+
 // ---------- API ----------
 // ---------- AI: API tokens, the MCP connector (/mcp), Settings → AI and the test console (see ai/) ----------
 const AI = require('./ai')({
@@ -951,6 +979,17 @@ async function api(req, res, url) {
   if (route === 'POST /api/recipe-import') {
     const { url: href } = await readJson(req);
     return send(res, 200, await recipeImport(W, href));
+  }
+  if (route === 'GET /api/book-lookup') return send(res, 200, BOOKS.status());
+  if (route === 'POST /api/book-search') {
+    const { q } = await readJson(req);
+    return send(res, 200, await BOOKS.search(String(q || '').slice(0, 200)));
+  }
+  if (route === 'POST /api/book-import') {
+    const { ref, url: href } = await readJson(req);
+    const out = await BOOKS.details(W, { ref: String(ref || '').slice(0, 400), url: String(href || '').slice(0, 2000) });
+    if (out.cover) broadcast(W, fileEv(W));
+    return send(res, 200, out);
   }
   if (route === 'GET /api/movie-lookup') return send(res, 200, MOVIES.status());
   if (route === 'PUT /api/movie-lookup') return send(res, 200, await MOVIES.setKey((await readJson(req)).tmdbKey));
