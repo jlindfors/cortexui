@@ -2011,15 +2011,17 @@ textarea.aiin{resize:vertical;width:100%;line-height:1.5}
 .aibtns .stbtn.on{border-color:var(--leaf);color:var(--leaf)}
 
 /* Breadcrumb over the title, and Back to … on built-in entries */
-#crumb nav{display:flex;align-items:center;gap:2px;min-width:0;overflow:hidden}
-#crumb .crumbb{padding:0 3px;border:0;background:none;font:inherit;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:4px;min-width:0;flex:0 1 auto}
+#crumb{height:auto;min-height:18px}
+#crumb nav{display:flex;align-items:center;gap:2px;min-width:0;overflow:hidden;font-size:13.5px}
+#crumb .crumbb{padding:1px 4px;border:0;background:none;font:inherit;font-weight:500;color:var(--leaf);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:4px;min-width:0;flex:0 1 auto}
 #crumb .crumbb:first-child{padding-left:0}
-#crumb .crumbb:hover{color:var(--leaf);text-decoration:underline}
-#crumb .crumbsep{color:var(--muted);opacity:.6;padding:0 2px;flex:none}
-.backto{margin:-10px 0 14px}
-.backto button{display:inline-flex;align-items:center;gap:4px;padding:4px 10px 4px 4px;border:0;border-radius:8px;background:none;font:inherit;font-size:13.5px;color:var(--muted)}
-.backto button svg{width:16px;height:16px;transform:rotate(180deg)}
-.backto button:hover{color:var(--leaf);background:var(--hover,rgba(127,127,127,.12))}
+#crumb .crumbb:hover{text-decoration:underline}
+#crumb .crumbsep{color:var(--muted);padding:0 3px;flex:none}
+.backto{margin:-6px 0 18px}
+.backto button{display:inline-flex;align-items:center;gap:6px;padding:7px 16px 7px 10px;border:1px solid color-mix(in srgb,var(--leaf) 45%,transparent);border-radius:999px;background:color-mix(in srgb,var(--leaf) 14%,transparent);font:inherit;font-size:14.5px;font-weight:600;color:var(--leaf)}
+.backto button svg{width:18px;height:18px;transform:rotate(180deg)}
+.backto button:hover{background:color-mix(in srgb,var(--leaf) 24%,transparent);border-color:var(--leaf)}
+.cxcrumb .cxback{color:var(--leaf)!important;font-weight:500}
 .cxcrumb .cxback::after{content:' ›';opacity:.6}
 /* ---------- Movies ---------- */
 :root{--movie:light-dark(#7148c9,#b79cff)}
