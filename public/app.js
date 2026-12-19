@@ -3305,7 +3305,7 @@ function dxMovie(o, path) {
   const w = o.watched || [];
   return {
     kind: 'Movie', icon: '🎬', photo: dxPhoto(o.poster), footer: 'Movies',
-    props: [dxProp('Year', o.year && dxR(o.year)), dxProp('Status', MV_STATUS[o.status] && dxR(MV_STATUS[o.status])), dxProp('Runtime', o.runtime && dxR(dxMins(o.runtime))), dxProp('Rated', o.rated && dxR(o.rated)),
+    props: [dxProp('Year', o.year && dxR(o.year)), dxProp('Status', MV_STATUS[o.status] && dxR(MV_STATUS[o.status])), dxProp('Collection', MV_OWN[o.own] && dxR(MV_OWN[o.own] + (o.own === 'own' && o.formats?.length ? ' (' + o.formats.join(', ') + ')' : ''))), dxProp('Runtime', o.runtime && dxR(dxMins(o.runtime))), dxProp('Rated', o.rated && dxR(o.rated)),
       o.genres?.length && { label: 'Genres', chips: o.genres }, dxProp('Directed by', o.directors?.length && dxR(o.directors.join(', '))), dxProp('Written by', o.writers?.length && dxR(o.writers.join(', '))),
       dxProp('Released', o.released && dxR(dxDate(o.released))), o.rating ? { label: 'My rating', rating: o.rating, max: 5 } : null, dxProp(o.scoreOf ? o.scoreOf + ' score' : 'Score', o.score != null && dxR(o.score + ' / 10')),
       dxProp('Watched', w.length && dxR(`${w.length === 1 ? 'Once' : w.length + ' times'}, last on ${dxDate(w[w.length - 1])}`)), dxProp('Source', o.url && [{ t: o.site || webLabel(o.url), href: o.url }]),
@@ -6006,8 +6006,11 @@ function wireRecipes(Q) {
 // and brings in the year, poster, genres, director, cast, runtime and a summary. A pasted address (IMDb, TMDB,
 // Wikipedia, Letterboxd…) works too. What is yours: status (watchlist or watched), the days you watched it,
 // your stars, tags and notes.
-const blankMovie = () => ({ name: '', poster: '', backdrop: '', url: '', site: '', originalTitle: '', year: null, released: '', runtime: null, genres: [], directors: [], writers: [], cast: [], countries: [], language: '', rated: '', tagline: '', description: '', score: null, scoreOf: '', imdb: '', tmdb: '', wikidata: '', wiki: '', trailer: '', status: '', rating: 0, fav: false, watched: [], tags: [], notes: '' });
+const blankMovie = () => ({ name: '', poster: '', backdrop: '', url: '', site: '', originalTitle: '', year: null, released: '', runtime: null, genres: [], directors: [], writers: [], cast: [], countries: [], language: '', rated: '', tagline: '', description: '', score: null, scoreOf: '', imdb: '', tmdb: '', wikidata: '', wiki: '', trailer: '', status: '', own: '', formats: [], rating: 0, fav: false, watched: [], tags: [], notes: '' });
 const MV_STATUS = { want: 'Want to watch', watched: 'Watched' };
+// Your copy of it, apart from watching: on your wish list, or in your collection (and in which formats).
+const MV_OWN = { want: 'Want it', own: 'Own it' };
+const MV_FORMATS = ['4K', 'Blu-ray', 'DVD', 'Digital'];
 // The fields a lookup fills in. The rest (status, watched, stars, tags, notes, files) are yours and never replaced.
 const MV_LOOKED = ['poster', 'backdrop', 'url', 'site', 'originalTitle', 'year', 'released', 'runtime', 'genres', 'directors', 'writers', 'cast', 'countries', 'language', 'rated', 'tagline', 'description', 'score', 'scoreOf', 'imdb', 'tmdb', 'wikidata', 'wiki', 'trailer'];
 let mvFind = null; // the open movie finder
@@ -6182,17 +6185,17 @@ function mvHits(q, pq, cur) {
 function renderMovies(Q) {
   const order = { want: 0, '': 1, watched: 2 };
   const list = [...movies.values()].sort((a, b) => (b.fav - a.fav) || (order[a.status] - order[b.status]) || (b.created || 0) - (a.created || 0) || cmp(a.name, b.name));
-  const count = new Map(); for (const o of list) for (const t of new Set([MV_STATUS[o.status], ...(o.genres || []), ...(o.tags || [])].filter(Boolean))) count.set(t, (count.get(t) || 0) + 1);
-  const st = Object.values(MV_STATUS).filter(t => count.has(t));
+  const count = new Map(); for (const o of list) for (const t of new Set([MV_STATUS[o.status], MV_OWN[o.own], ...(o.genres || []), ...(o.tags || [])].filter(Boolean))) count.set(t, (count.get(t) || 0) + 1);
+  const st = [...Object.values(MV_STATUS), ...Object.values(MV_OWN)].filter(t => count.has(t));
   const tags = [...count].filter(x => !st.includes(x[0])).sort((a, b) => b[1] - a[1] || cmp(a[0], b[0])).slice(0, 24).map(x => x[0]);
   Q.pcat ??= ''; if (Q.pcat && Q.pcat !== '★' && !count.has(Q.pcat)) Q.pcat = '';
   const favs = list.filter(o => o.fav).length;
   const card = o => {
-    const hay = [o.name, o.originalTitle, o.year, o.description, ...(o.genres || []), ...(o.directors || []), ...(o.cast || []), ...(o.tags || [])].join(' ').toLowerCase();
-    const t = [MV_STATUS[o.status], ...(o.genres || []), ...(o.tags || [])].filter(Boolean); if (o.fav) t.push('★');
+    const hay = [o.name, o.originalTitle, o.year, o.description, MV_OWN[o.own], ...(o.formats || []), ...(o.genres || []), ...(o.directors || []), ...(o.cast || []), ...(o.tags || [])].join(' ').toLowerCase();
+    const t = [MV_STATUS[o.status], MV_OWN[o.own], ...(o.genres || []), ...(o.tags || [])].filter(Boolean); if (o.fav) t.push('★');
     const thumb = o.poster ? `<span class="mvthumb"><img src="${esc(api.fileUrl(o.poster))}" alt="" loading="lazy"></span>` : `<span class="mvthumb none"><svg><use href="#i-movie"/></svg><b>${esc(o.name)}</b></span>`;
     const badge = o.status === 'watched' ? '<span class="mvbadge watched" title="Watched">✓</span>' : o.status === 'want' ? '<span class="mvbadge want" title="On your watchlist">Watchlist</span>' : '';
-    return `<button class="card mvcard" data-p="${esc(moviePath(o.id))}" data-s="${esc(hay)}" data-t="${esc(t.join('\n'))}">${thumb}${badge}${o.fav ? '<span class="rcfavb" title="Favorite">★</span>' : ''}<span class="cbody"><b>${esc(o.name)}</b>${mvMeta(o) ? `<small>${esc(mvMeta(o))}</small>` : ''}${o.rating ? mvStars(o.rating) : ''}</span></button>`;
+    return `<button class="card mvcard" data-p="${esc(moviePath(o.id))}" data-s="${esc(hay)}" data-t="${esc(t.join('\n'))}">${thumb}${badge}${o.fav ? '<span class="rcfavb" title="Favorite">★</span>' : ''}<span class="cbody"><b>${esc(o.name)}</b>${o.own ? `<small class="mvownc ${o.own}">${o.own === 'own' ? 'Owned' + (o.formats?.length ? ' · ' + esc(o.formats.join(', ')) : '') : 'Want it'}</small>` : ''}${mvMeta(o) ? `<small>${esc(mvMeta(o))}</small>` : ''}${o.rating ? mvStars(o.rating) : ''}</span></button>`;
   };
   Q.obj.innerHTML = `<div class="ohead"><div class="otitle"><h1>Movies</h1><p class="sub">${list.length ? `${plural(list.length, 'movie')}${count.get(MV_STATUS.want) ? ` · ${count.get(MV_STATUS.want)} on your watchlist` : ''}` : 'No movies yet'}</p></div>`
     + (list.length ? `<label class="osearch"><svg><use href="#i-find"/></svg><input type="search" placeholder="Search titles, people and genres" value="${esc(Q.pq)}" aria-label="Search movies"></label>` : '')
@@ -6263,7 +6266,9 @@ function renderMovie(Q) {
         ${o.tagline ? `<p class="mvtag">${esc(o.tagline)}</p>` : ''}
         <div class="mvacts"><span class="mvst" role="group" aria-label="Status">${Object.entries(MV_STATUS).map(([k, l]) => `<button class="mvstb${o.status === k ? ' on' : ''}" data-st="${k}" aria-pressed="${o.status === k}">${k === 'want' ? '＋ ' : '✓ '}${l}</button>`).join('')}</span>
           <button class="mvlog${today_ ? ' on' : ''}" title="${today_ ? 'Take back today' : 'Log that you watched it today'}">${today_ ? 'Watched today ✓' : 'I watched it today'}</button>
+          <span class="mvst mvowng" role="group" aria-label="Collection">${Object.entries(MV_OWN).map(([k, l]) => `<button class="mvownb${o.own === k ? ' on' : ''}" data-own="${k}" aria-pressed="${o.own === k}">${k === 'want' ? '♡ ' : '▣ '}${l}</button>`).join('')}</span>
           ${o.trailer ? `<a class="mvtrailer" href="${esc(o.trailer)}" target="_blank" rel="noopener noreferrer">▶ Trailer</a>` : ''}</div>
+        ${o.own === 'own' ? `<div class="mvfmts" role="group" aria-label="Formats you own"><small>Formats</small>${[...new Set([...MV_FORMATS, ...(o.formats || [])])].map(f => `<button class="mvfmt${(o.formats || []).includes(f) ? ' on' : ''}" data-f="${esc(f)}" aria-pressed="${(o.formats || []).includes(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
         <div class="rcrate"><span class="rcstarsin" role="group" aria-label="Your rating">${[1, 2, 3, 4, 5].map(n => `<button class="rcstar mvstar${n <= o.rating ? ' on' : ''}" data-n="${n}" aria-label="${n} star${n > 1 ? 's' : ''}" title="${n === o.rating ? 'Clear rating' : 'Rate ' + n}">★</button>`).join('')}</span>
           ${o.score != null ? `<span class="mvscore" title="Score on ${esc(o.scoreOf || 'the source')}"><b>${esc(fmtNum(o.score, 1))}</b>/10 <small>${esc(o.scoreOf || '')}</small></span>` : ''}
           ${w.length ? `<small class="rcmuted">Watched ${w.length === 1 ? 'once' : w.length === 2 ? 'twice' : w.length + ' times'}, last ${esc(day(w.at(-1)))}</small>` : ''}</div>
@@ -6296,6 +6301,7 @@ function renderMovieForm(Q, o) {
       <label>Title<input data-k="name" value="${v('name')}" autocomplete="off" required placeholder="Arrival"></label>
       <label>Year<input data-k="year" inputmode="numeric" value="${v('year')}" placeholder="2016" autocomplete="off"></label>
       <label>Status<select data-k="status"><option value="">Not set</option>${Object.entries(MV_STATUS).map(([k, l]) => `<option value="${k}"${d.status === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Collection<select data-k="own"><option value="">Not set</option>${Object.entries(MV_OWN).map(([k, l]) => `<option value="${k}"${d.own === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>Runtime <small>minutes</small><input data-k="runtime" inputmode="numeric" value="${v('runtime')}" placeholder="116" autocomplete="off"></label>
       <label>Released<input data-k="released" type="date" value="${v('released')}"></label>
       <label>Rated<input data-k="rated" value="${v('rated')}" placeholder="PG-13" autocomplete="off"></label>
@@ -6315,6 +6321,7 @@ function renderMovieForm(Q, o) {
       <label>Trailer<input data-k="trailer" type="url" inputmode="url" value="${v('trailer')}" autocomplete="off" placeholder="https://www.youtube.com/…"></label>
       <label>IMDb id<input data-k="imdb" value="${v('imdb')}" autocomplete="off" placeholder="tt1234567"></label>
     </div>
+    <fieldset><legend>Formats you own</legend>${chips('formats', '4K, Blu-ray, DVD, Digital… press Enter')}</fieldset>
     <fieldset><legend>Tags</legend>${chips('tags', 'Type a tag and press Enter')}</fieldset>
     <label class="full">Notes<textarea data-k="notes" rows="4" placeholder="What you thought, who you saw it with… Markdown and [[links]] work here">${v('notes')}</textarea></label>
     ${o ? '<div class="dzone"><button type="button" class="pdelete">Delete this movie</button></div>' : ''}
@@ -6426,6 +6433,8 @@ function wireMovies(Q) {
     if (b.classList.contains('mvstar')) { const n = +b.dataset.n; return patchMovie(o.id, { rating: o.rating === n ? 0 : n }); }
     if (b.classList.contains('mvfav')) return patchMovie(o.id, { fav: !o.fav });
     if (b.classList.contains('mvstb')) { const s = b.dataset.st; return patchMovie(o.id, { status: o.status === s ? '' : s }); }
+    if (b.classList.contains('mvownb')) { const s = b.dataset.own; return patchMovie(o.id, { own: o.own === s ? '' : s }); }
+    if (b.classList.contains('mvfmt')) { const f = b.dataset.f; return patchMovie(o.id, x => ({ formats: (x.formats || []).includes(f) ? x.formats.filter(y => y !== f) : [...(x.formats || []), f] })); }
     if (b.classList.contains('mvlog')) {
       const t = localDate();
       return patchMovie(o.id, x => { const had = (x.watched || []).includes(t); return { watched: had ? x.watched.filter(d => d !== t) : [...(x.watched || []), t], status: had ? x.status : 'watched' }; })
@@ -8539,6 +8548,7 @@ function afFields(key) {
       nu('calories', 'Calories', p => O(p)?.nutrition?.calories ?? null), dt('made', 'Last made', p => (O(p)?.made || []).at(-1) || ''), t('author', 'Author'),
       t('ingredients', 'Ingredients', p => (O(p)?.ingredients || []).map(x => x.t || '').join('\n')), ...afCommon(O)];
     case '@movies': return [{ ...name, l: 'Title' }, ch('status', 'Status', p => MV_STATUS[O(p)?.status] || 'Not set', () => vals(movies).map(o => MV_STATUS[o.status] || 'Not set')), nu('year', 'Year', p => O(p)?.year ?? null),
+      ch('own', 'Collection', p => MV_OWN[O(p)?.own] || 'Not set', () => vals(movies).map(o => MV_OWN[o.own] || 'Not set')), mu('formats', 'Formats', p => O(p)?.formats || [], () => vals(movies).map(o => o.formats || [])),
       mu('genres', 'Genres', p => O(p)?.genres || [], () => vals(movies).map(o => o.genres || [])), mu('directors', 'Director', p => O(p)?.directors || [], () => vals(movies).map(o => o.directors || [])),
       t('cast', 'Cast', p => (O(p)?.cast || []).join('\n')), nu('rating', 'My rating', p => O(p)?.rating || null), nu('score', 'Score (of 10)', p => O(p)?.score ?? null),
       nu('runtime', 'Runtime (min)', p => O(p)?.runtime ?? null), dt('watched', 'Last watched', p => (O(p)?.watched || []).at(-1) || ''),

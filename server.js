@@ -498,6 +498,8 @@ function cleanRecipe(d) {
 // A movie: its details (filled in by a lookup, see movies.js, or by hand) and what you make of it.
 // status: 'want' (on the watchlist), 'watched' or ''. watched: the days you saw it. score: the outside score out of 10.
 const MOVIE_STATUS = ['want', 'watched'];
+// own: your copy of it: 'want' (on the wish list), 'own' (in your collection) or ''. formats: 4K, Blu-ray, DVD, Digital…
+const MOVIE_OWN = ['want', 'own'];
 function cleanMovie(d) {
   const year = num(d.year, 1870, 2200), runtime = num(d.runtime, 1, 6000), score = num(d.score, 0, 10);
   return {
@@ -507,7 +509,7 @@ function cleanMovie(d) {
     language: str(d.language, 100).trim(), rated: str(d.rated, 40).trim(), tagline: str(d.tagline, 500).trim(), description: str(d.description, 5000).trim(),
     score: score == null ? null : Math.round(score * 10) / 10, scoreOf: str(d.scoreOf, 60).trim(),
     imdb: /^tt\d{5,10}$/.test(d.imdb || '') ? d.imdb : '', tmdb: /^\d{1,10}$/.test(String(d.tmdb ?? '')) ? String(d.tmdb) : '', wikidata: /^Q\d{1,12}$/.test(d.wikidata || '') ? d.wikidata : '', wiki: str(d.wiki, 300).trim(),
-    trailer: linkUrl(d.trailer), status: MOVIE_STATUS.includes(d.status) ? d.status : '',
+    trailer: linkUrl(d.trailer), status: MOVIE_STATUS.includes(d.status) ? d.status : '', own: MOVIE_OWN.includes(d.own) ? d.own : '', formats: strList(d.formats, 10),
     rating: Math.round(num(d.rating, 0, 5) ?? 0), tags: strList(d.tags, 50),
     watched: [...new Set(Array.isArray(d.watched) ? d.watched.filter(date) : [])].sort().slice(-2000), notes: str(d.notes, 200000)
   };

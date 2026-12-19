@@ -248,7 +248,7 @@ module.exports = function makeTools(S) {
             link: 'fields: url (required), title, description, tags (list). text = notes.',
             list: 'A checklist such as a shopping list. fields: items (list of text). Add to an existing list with add_to_list.',
             recipe: 'fields: description, servings, ingredients (list of lines), steps (list of lines), category, cuisine, tags. text = notes.',
-            movie: 'fields: year, description, genres (list), directors (list), cast (list), runtime (minutes), status (want = on the watchlist, or watched), rating (0-5), watched (list of YYYY-MM-DD days), tags. text = notes.',
+            movie: 'fields: year, description, genres (list), directors (list), cast (list), runtime (minutes), status (want = on the watchlist, or watched), own (want = want to buy it, own = in my collection), formats (list: 4K, Blu-ray, DVD, Digital), rating (0-5), watched (list of YYYY-MM-DD days), tags. text = notes.',
             area: 'A part of life or work (Health, Home). fields: description.',
             tracker: 'fields: kind (check, count, amount, measure, time, rating), unit, target. text = notes.'
           },
