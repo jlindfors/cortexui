@@ -51,7 +51,7 @@ const MIME = {
 // audio, video and plain text); everything else is always downloaded.
 const VIEWABLE = /^(image|audio|video)\/|^application\/pdf$/;
 const TEXT_EXT = new Set(['.txt', '.md', '.csv', '.tsv', '.log', '.json', '.xml', '.yml', '.yaml', '.ini', '.conf']);
-const OBJECT_TYPES = new Set(['person', 'place', 'link', 'tracker', 'list', 'recipe', 'area', 'objdef', 'custom']);
+const OBJECT_TYPES = new Set(['person', 'place', 'link', 'tracker', 'list', 'recipe', 'movie', 'area', 'objdef', 'custom']);
 // Lists share their rules with the page, so a change looks the same before and after the server has it.
 const LISTS = require('./public/listops.js');
 // Custom objects (types the user designs) share their rules with the page too.
@@ -490,9 +490,28 @@ function cleanRecipe(d) {
     servings: num(d.servings, 0.01, 10000), yieldText: str(d.yieldText, 100).trim(), portions: num(d.portions, 0.01, 10000),
     prep: num(d.prep, 0, 1e6), cook: num(d.cook, 0, 1e6), total: num(d.total, 0, 1e6),
     category: str(d.category, 100).trim(), cuisine: str(d.cuisine, 100).trim(), tags: strList(d.tags, 50),
-    rating: Math.round(num(d.rating, 0, 5) ?? 0), fav: d.fav === true,
+    rating: Math.round((num(d.rating, 0, 5) ?? 0) * 2) / 2, fav: d.fav === true,
     ingredients: recipeLines(d.ingredients, 500, 500), steps: recipeLines(d.steps, 300, 5000), nutrition,
     made: [...new Set(Array.isArray(d.made) ? d.made.filter(date) : [])].sort().slice(-2000), notes: str(d.notes, 200000)
+  };
+}
+// A movie: its details (filled in by a lookup, see movies.js, or by hand) and what you make of it.
+// status: 'want' (on the watchlist), 'watched' or ''. watched: the days you saw it. score: the outside score out of 10.
+const MOVIE_STATUS = ['want', 'watched'];
+// own: your copy of it: 'want' (on the wish list), 'own' (in your collection) or ''. formats: 4K, Blu-ray, DVD, Digital…
+const MOVIE_OWN = ['want', 'own'];
+function cleanMovie(d) {
+  const year = num(d.year, 1870, 2200), runtime = num(d.runtime, 1, 6000), score = num(d.score, 0, 10);
+  return {
+    poster: str(d.poster, 1000), backdrop: str(d.backdrop, 1000), url: linkUrl(d.url), site: str(d.site, 200).trim(),
+    originalTitle: str(d.originalTitle, 300).trim(), year: year == null ? null : Math.round(year), released: date(d.released), runtime: runtime == null ? null : Math.round(runtime),
+    genres: strList(d.genres, 20), directors: strList(d.directors, 20), writers: strList(d.writers, 20), cast: strList(d.cast, 100), countries: strList(d.countries, 20),
+    language: str(d.language, 100).trim(), rated: str(d.rated, 40).trim(), tagline: str(d.tagline, 500).trim(), description: str(d.description, 5000).trim(),
+    score: score == null ? null : Math.round(score * 10) / 10, scoreOf: str(d.scoreOf, 60).trim(),
+    imdb: /^tt\d{5,10}$/.test(d.imdb || '') ? d.imdb : '', tmdb: /^\d{1,10}$/.test(String(d.tmdb ?? '')) ? String(d.tmdb) : '', wikidata: /^Q\d{1,12}$/.test(d.wikidata || '') ? d.wikidata : '', wiki: str(d.wiki, 300).trim(),
+    trailer: linkUrl(d.trailer), status: MOVIE_STATUS.includes(d.status) ? d.status : '', own: MOVIE_OWN.includes(d.own) ? d.own : '', formats: strList(d.formats, 10),
+    rating: Math.round((num(d.rating, 0, 5) ?? 0) * 2) / 2, tags: strList(d.tags, 50),
+    watched: [...new Set(Array.isArray(d.watched) ? d.watched.filter(date) : [])].sort().slice(-2000), notes: str(d.notes, 200000)
   };
 }
 // Every object can carry attached files: a list of file paths, in the order they were attached.
@@ -508,7 +527,7 @@ const areaIds = v => [...new Set(strList(v, 50).filter(x => /^[a-z0-9]{6,32}$/.t
 const withFiles = clean => d => ({ ...clean(d), files: strList(d.files, 500).map(f => cleanRel(f)).filter(Boolean), areas: areaIds(d.areas), fav: d.fav === true });
 // Custom entries keep their values as cleaned when saved (they need their definition to be cleaned again).
 const cleanCustom = d => ({ def: str(d.def, 40), v: d.v && typeof d.v === 'object' && !Array.isArray(d.v) ? d.v : {}, b: OD.cleanBlockData(d.b), manual: d.manual === true });
-const CLEAN = { objdef: d => OD.cleanDef(d), custom: withFiles(cleanCustom), person: withFiles(cleanPerson), place: withFiles(cleanPlace), link: withFiles(cleanLink), tracker: withFiles(cleanTracker), list: withFiles(LISTS.clean), recipe: withFiles(cleanRecipe), area: withFiles(cleanArea) };
+const CLEAN = { objdef: d => OD.cleanDef(d), custom: withFiles(cleanCustom), person: withFiles(cleanPerson), place: withFiles(cleanPlace), link: withFiles(cleanLink), tracker: withFiles(cleanTracker), list: withFiles(LISTS.clean), recipe: withFiles(cleanRecipe), movie: withFiles(cleanMovie), area: withFiles(cleanArea) };
 // ---------- custom objects ----------
 // A type definition ('objdef', named by its plural) and its entries ('custom': { def, v }). See public/objdefs.js.
 const entriesOf = (W, defId) => W.Q.byType.all('custom').filter(r => { try { return JSON.parse(r.data).def === defId; } catch { return false; } });
@@ -590,7 +609,7 @@ function safeLookup(host, opts, cb) {
 }
 const UA = 'Mozilla/5.0 (compatible; CortexUILinkPreview/1.0)';
 // GET a public http(s) address, following up to 5 redirects, reading at most max bytes.
-function fetchPublic(href, { max = 1024 * 1024, accept = '*/*', hops = 5, deadline = Date.now() + 12000 } = {}) {
+function fetchPublic(href, { max = 1024 * 1024, accept = '*/*', hops = 5, deadline = Date.now() + 12000, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
     let u; try { u = new URL(href); } catch { return reject(new Error('Bad link')); }
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return reject(new Error('Only web links can be previewed'));
@@ -599,14 +618,14 @@ function fetchPublic(href, { max = 1024 * 1024, accept = '*/*', hops = 5, deadli
     const left = deadline - Date.now(); if (left <= 0) return reject(new Error('Timed out'));
     const req = (u.protocol === 'https:' ? https : http).get(u, {
       lookup: safeLookup, timeout: left,
-      headers: { 'user-agent': UA, accept, 'accept-language': 'en;q=0.9,*;q=0.5', 'accept-encoding': 'gzip, deflate, br' }
+      headers: { 'user-agent': UA, accept, 'accept-language': 'en;q=0.9,*;q=0.5', 'accept-encoding': 'gzip, deflate, br', ...headers }
     }, res => {
       const code = res.statusCode;
       if (code >= 300 && code < 400 && res.headers.location) {
         res.resume();
         if (hops <= 0) return reject(new Error('Too many redirects'));
         let next; try { next = new URL(res.headers.location, u).href; } catch { return reject(new Error('Bad redirect')); }
-        return fetchPublic(next, { max, accept, hops: hops - 1, deadline }).then(resolve, reject);
+        return fetchPublic(next, { max, accept, hops: hops - 1, deadline, headers }).then(resolve, reject);
       }
       if (code < 200 || code >= 300) { res.resume(); return reject(new Error(`The site answered ${code}`)); }
       const enc = String(res.headers['content-encoding'] || '').toLowerCase();
@@ -665,12 +684,12 @@ function sniffImg(b) {
   return null;
 }
 // Downloads a picture into the workspace once; the same picture address is stored under the same name and reused.
-async function keepImage(W, src, stem, max, dir = 'links') {
+async function keepImage(W, src, stem, max, dir = 'links', headers = {}) {
   if (!src) return '';
   const key = crypto.createHash('sha1').update(src).digest('hex').slice(0, 12);
   for (const ext of new Set(Object.values(IMG_EXT))) { const rel = `${ATT_DIR}/${dir}/${stem}-${key}${ext}`; if (W.Q.hasFile.get(rel)) return rel; }
   try {
-    const r = await fetchPublic(src, { max: max + 1, accept: 'image/avif,image/webp,image/png,image/svg+xml,image/*;q=0.8' });
+    const r = await fetchPublic(src, { max: max + 1, accept: 'image/avif,image/webp,image/png,image/svg+xml,image/*;q=0.8', headers });
     if (!r.data.length || r.data.length > max) return '';
     const ext = sniffImg(r.data) || IMG_EXT[r.type];
     if (!ext) return '';
@@ -811,6 +830,9 @@ async function recipeImport(W, href) {
   return out;
 }
 
+// ---------- movies (lookup by name, or by a web address; see movies.js) ----------
+const MOVIES = require('./movies')({ fetchPublic, keepImage, readMeta, plain, typesOf, minutes, firstText, getMeta: RQ.getMeta, setMeta: RQ.setMeta, env, version: require('./package.json').version, linkUrl });
+
 // ---------- API ----------
 // ---------- AI: API tokens, the MCP connector (/mcp), Settings → AI and the test console (see ai/) ----------
 const AI = require('./ai')({
@@ -929,6 +951,18 @@ async function api(req, res, url) {
   if (route === 'POST /api/recipe-import') {
     const { url: href } = await readJson(req);
     return send(res, 200, await recipeImport(W, href));
+  }
+  if (route === 'GET /api/movie-lookup') return send(res, 200, MOVIES.status());
+  if (route === 'PUT /api/movie-lookup') return send(res, 200, await MOVIES.setKey((await readJson(req)).tmdbKey));
+  if (route === 'POST /api/movie-search') {
+    const { q } = await readJson(req);
+    return send(res, 200, await MOVIES.search(String(q || '').slice(0, 200)));
+  }
+  if (route === 'POST /api/movie-import') {
+    const { ref, url: href } = await readJson(req);
+    const out = await MOVIES.details(W, { ref: String(ref || '').slice(0, 400), url: String(href || '').slice(0, 2000) });
+    if (out.poster || out.backdrop) broadcast(W, fileEv(W));
+    return send(res, 200, out);
   }
   if (route === 'PUT /api/object') {
     const o = await readJson(req);
