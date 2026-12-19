@@ -2198,17 +2198,63 @@ function setMode(m) {
 function showView(v) {
   view = v === 'graph' ? 'graph' : 'note';
   $('#panes').hidden = view !== 'note'; $('#graph').hidden = view !== 'graph';
-  if (view === 'graph') { titleEl.disabled = true; titleEl.value = 'Graph'; $('#crumb').textContent = ''; buildGraph(); }
+  if (view === 'graph') { titleEl.disabled = true; titleEl.value = 'Graph'; paintCrumb(); buildGraph(); }
   else showHeader();
   $('#graphBtn').classList.toggle('on', view === 'graph');
 }
+// ---------- where a page sits: the breadcrumb over the title, and the Back to … link on built-in entries ----------
+const LIST_OF = { person: '@people' };
+// A built-in entry (@recipe/…, @movie/…, @book/…) belongs to its list page (@recipes, …): found from the path alone,
+// so a new built-in object gets its Back link as soon as its list page exists.
+function listPageOf(p) {
+  const m = typeof p === 'string' && /^@([a-z]+)\/./.exec(p);
+  if (!m || m[1] === 'x' || m[1] === 'c' || m[1] === 'objdef') return null;
+  const l = LIST_OF[m[1]] || '@' + m[1] + 's';
+  return l !== p && exists(l) ? l : null;
+}
+// The pages above p, nearest last: [{ p, label, dir?, sec? }]. The page itself is the title under it.
+function crumbsOf(p) {
+  if (!p) return [];
+  if (p === '@ai') return [{ p: '@settings' }];
+  if (defEditId(p) || p === '@objdef/new') return [{ p: '@settings' }, { p: '@settings', label: 'Objects', sec: 'obj' }];
+  if (customId(p)) { const o = customs.get(customId(p)); return o && defs.has(o.def) ? [{ p: cxListPath(o.def) }] : []; }
+  if (isDaily(p)) return [{ p: '@daily' }];
+  if (isAtomic(p)) return [{ p: '@atomics' }];
+  const l = listPageOf(p); if (l) return [{ p: l }];
+  if (isObj(p)) return [];
+  const parts = dirOf(p).split('/').filter(Boolean);
+  return [{ p: '@pages' }, ...parts.map((x, i) => ({ p: '@pages', label: x, dir: parts.slice(0, i + 1).join('/') }))];
+}
+function paintCrumb() {
+  const c = $('#crumb');
+  if (!cur || view !== 'note') { c.textContent = ''; return; }
+  const l = crumbsOf(cur);
+  // Top-level pages have nothing above them; they keep the quiet label they always had.
+  if (!l.length) { c.textContent = cur === '@settings' ? 'CortexUI' : isObj(cur) ? 'Objects' : ''; return; }
+  c.innerHTML = `<nav aria-label="Breadcrumb">${l.map(x => `<button class="crumbb" data-p="${esc(x.p)}"${x.dir ? ` data-dir="${esc(x.dir)}"` : ''}${x.sec ? ` data-sec="${esc(x.sec)}"` : ''}>${esc(x.label || labelOf(x.p))}</button>`).join('<span class="crumbsep" aria-hidden="true">›</span>')}</nav>`;
+}
+// Follow a breadcrumb or Back link: a folder opens Pages filtered to it, Objects opens that part of Settings.
+function followCrumb(b, e) {
+  const p = b.dataset.p, dir = b.dataset.dir, sec = b.dataset.sec;
+  if (e && (e.ctrlKey || e.metaKey)) return open(p, { newTab: true });
+  if (p === '@pages') P.pcat = dir || '';
+  open(p);
+  if (p === '@pages' && P.active === '@pages') { P.pcat = dir || ''; paintPane(P); }
+  if (sec) setTimeout(() => P.obj.querySelector(`.stsec[data-k="${sec}"]`)?.scrollIntoView({ block: 'start' }), 30);
+}
+function addBackTo(Q) {
+  const l = listPageOf(Q.active); if (!l || Q.obj.querySelector('.backto') || Q.obj.querySelector('.oempty [data-p]')) return;
+  const host = Q.obj.querySelector('.pview, form, article') || Q.obj;
+  host.insertAdjacentHTML('afterbegin', `<p class="backto"><button data-p="${esc(l)}"><svg><use href="#i-chev"/></svg>Back to ${esc(labelOf(l))}</button></p>`);
+}
+$('#crumb').addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if (b) followCrumb(b, e); });
 function showHeader() {
   if (view !== 'note') return;
   // Only ordinary pages can be renamed from the title; days and objects are named for you.
   const page = cur && !isObj(cur) && !isDaily(cur);
   titleEl.disabled = !page;
   if (document.activeElement !== titleEl) titleEl.value = cur ? labelOf(cur, true) : '';
-  $('#crumb').textContent = !cur ? '' : cur === '@settings' ? 'CortexUI' : cur === '@ai' ? 'Settings' : defEditId(cur) || cur === '@objdef/new' ? 'Settings / Objects' : isDaily(cur) ? 'Journal' : personId(cur) || cur === '@person/new' ? 'People' : placeId(cur) || cur === '@place/new' ? 'Places' : linkId(cur) || cur === '@link/new' ? 'Links' : trackerId(cur) ? 'Trackers' : listId(cur) ? 'Lists' : areaId(cur) ? 'Areas' : isAtomic(cur) ? 'Atomic notes' : isObj(cur) ? 'Objects' : ['Pages', ...dirOf(cur).split('/').filter(Boolean)].join(' / ');
+  paintCrumb();
   $('#setBtn')?.classList.toggle('on', cur === '@settings' || cur === '@ai');
   $('#modes').style.visibility = cur && !isObj(cur) ? '' : 'hidden';
   document.title = cur ? labelOf(cur) + ' · CortexUI' : 'CortexUI';
@@ -3518,7 +3564,7 @@ function comingUp(limit = 8) {
   return out.sort((a, b) => a.days - b.days).slice(0, limit);
 }
 
-function renderObject(Q) { if (Q.active === '@highlights') renderHighlights(Q); else renderObject0(Q); addCxReverse(Q); addObjHighlights(Q); injectAreaBar(Q); addCardStars(Q); blApply(Q); afInject(Q); }
+function renderObject(Q) { if (Q.active === '@highlights') renderHighlights(Q); else renderObject0(Q); addCxReverse(Q); addObjHighlights(Q); injectAreaBar(Q); addCardStars(Q); blApply(Q); afInject(Q); addBackTo(Q); }
 function renderObject0(Q) { if (Q.active === '@settings') return renderSettings(Q); if (Q.active === '@ai') return renderAI(Q); if (cxRender(Q)) return; if (Q.active === '@favorites') renderFavorites(Q); else if (Q.active === '@areas') renderAreas(Q); else if (areaId(Q.active)) renderArea(Q); else if (Q.active === '@atomics') renderAtomics(Q); else if (Q.active === '@tasks') renderTasks(Q); else if (Q.active === '@people') renderPeople(Q); else if (Q.active === '@places') renderPlaces(Q); else if (Q.active === '@pages') renderPages(Q); else if (Q.active === '@daily') renderDaily(Q); else if (Q.active === '@links') renderLinks(Q); else if (Q.active === '@files') renderFiles(Q); else if (Q.active === '@trackers') renderTrackers(Q); else if (Q.active === '@lists') renderLists(Q); else if (listId(Q.active)) renderList(Q); else if (Q.active === '@recipes') renderRecipes(Q); else if (recipeId(Q.active)) renderRecipe(Q); else if (trackerId(Q.active)) renderTracker(Q); else if (linkId(Q.active) || Q.active === '@link/new') renderLink(Q); else if (placeId(Q.active) || Q.active === '@place/new') renderPlace(Q); else renderPerson(Q); }
 function renderPeople(Q) {
   const list = [...people.values()].sort((a, b) => cmp(a.name, b.name)), soon = comingUp();
@@ -3539,7 +3585,7 @@ function renderPeople(Q) {
 }
 function filterCards(Q) {
   const q = Q.pq.trim().toLowerCase(); let shown = 0;
-  for (const c of Q.obj.querySelectorAll('.card, .lrow')) { const ok = (!q || c.dataset.s.includes(q)) && (!Q.pcat || (c.dataset.t !== undefined ? c.dataset.t.split('\n').includes(Q.pcat) : c.dataset.c === undefined || c.dataset.c === Q.pcat)); c.hidden = !ok; shown += ok; }
+  for (const c of Q.obj.querySelectorAll('.card, .lrow')) { const ok = (!q || c.dataset.s.includes(q)) && (!Q.pcat || (c.dataset.t !== undefined ? c.dataset.t.split('\n').includes(Q.pcat) : c.dataset.c === undefined || c.dataset.c === Q.pcat || (Q.active === '@pages' && c.dataset.c.startsWith(Q.pcat + '/')))); c.hidden = !ok; shown += ok; }
   const nm = Q.obj.querySelector('.nomatch'); if (nm) nm.hidden = shown > 0;
   afRun(Q);
 }
@@ -3808,7 +3854,7 @@ function pageSnip(body) {
 function renderPages(Q) {
   const list = pagePaths().sort((a, b) => mtimeOf(b) - mtimeOf(a) || cmp(a, b)), I = getIdx();
   const dirs = [...new Set(list.map(dirOf).filter(Boolean))].sort(cmp);
-  if (Q.pcat && !dirs.includes(Q.pcat)) Q.pcat = '';
+  if (Q.pcat && !dirs.some(d => d === Q.pcat || d.startsWith(Q.pcat + '/'))) Q.pcat = ''; // a breadcrumb folder also shows its subfolders
   const card = p => {
     const n = notes.get(p), sn = pageSnip(n.body), links = [...(I.back.get(p) || [])].filter(x => x !== p).length;
     const meta = [dirOf(p), 'edited ' + (ago(n.mtime) || 'now'), links ? links + (links === 1 ? ' link' : ' links') : ''].filter(Boolean).join(' · ');

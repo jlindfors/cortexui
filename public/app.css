@@ -2009,3 +2009,15 @@ textarea.aiin{resize:vertical;width:100%;line-height:1.5}
 .aisteps2{margin:4px 0 12px;padding-left:22px;color:var(--ink);font-size:14px;line-height:1.55}
 .aisteps2 li{margin:3px 0}
 .aibtns .stbtn.on{border-color:var(--leaf);color:var(--leaf)}
+
+/* Breadcrumb over the title, and Back to … on built-in entries */
+#crumb nav{display:flex;align-items:center;gap:2px;min-width:0;overflow:hidden}
+#crumb .crumbb{padding:0 3px;border:0;background:none;font:inherit;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:4px;min-width:0;flex:0 1 auto}
+#crumb .crumbb:first-child{padding-left:0}
+#crumb .crumbb:hover{color:var(--leaf);text-decoration:underline}
+#crumb .crumbsep{color:var(--muted);opacity:.6;padding:0 2px;flex:none}
+.backto{margin:-10px 0 14px}
+.backto button{display:inline-flex;align-items:center;gap:4px;padding:4px 10px 4px 4px;border:0;border-radius:8px;background:none;font:inherit;font-size:13.5px;color:var(--muted)}
+.backto button svg{width:16px;height:16px;transform:rotate(180deg)}
+.backto button:hover{color:var(--leaf);background:var(--hover,rgba(127,127,127,.12))}
+.cxcrumb .cxback::after{content:' ›';opacity:.6}
