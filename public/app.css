@@ -1109,6 +1109,9 @@ button.hc:hover{outline:2px solid var(--ink);outline-offset:1px}
 .ptasks.dprio{margin:0}
 .dprio .tlist{margin:0 -4px}
 .dprio .tmorebtn{margin:6px 0 0}
+.dprio .dtgrp{font:600 12px var(--ui);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:10px 0 4px}
+.dprio .dtgrp:first-of-type{margin-top:2px}
+.dprio .dtgrp small{font-weight:400;margin-left:4px}
 .gltask{flex:none;padding:6px;color:var(--leaf);opacity:.8}
 .gltask svg{width:17px;height:17px;display:block}
 .gltask:hover{background:var(--hover);opacity:1}
