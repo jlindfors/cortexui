@@ -4049,12 +4049,19 @@ function renderDaily(Q) {
     S.total >= 1000 ? `<li>That is about ${plural(Math.max(1, Math.round(S.total / 250)), 'page')} of a printed book.</li>` : ''
   ].join('');
   const fun = `<section class="psec"><h3>Which days you write</h3>${bars}</section><section class="psec"><h3>Fun facts</h3><ul class="dfacts">${facts}</ul></section>`;
-  // Open tasks written in a day that carry a priority, highest first (then by due date).
-  const pts = sortTasks(allTasks().filter(t => isDaily(t.path) && isOpenT(t) && t.pri !== 2), { sort: 'priority' });
-  const TS = tasksState(); TS.byId = TS.byId || new Map(); for (const t of pts) TS.byId.set(t.id, t);
-  const prio = `<section class="psec wide ptasks dprio"><h3>Priority tasks ${pts.length ? `<small>${pts.length}</small>` : ''}</h3>`
-    + (pts.length ? `<div class="tlist">${pts.slice(0, 12).map(t => taskRow(t, { sel: new Set() })).join('')}</div><button class="tmorebtn" data-dprio>${pts.length > 12 ? `See all ${pts.length} on the Tasks page` : 'Open in Tasks'}</button>`
-      : '<p class="none">Open tasks in your days that have a priority show here, highest first. Add one with <b>/priority</b> or by typing <b>!high</b> after a task.</p>') + '</section>';
+  // Today's tasks, then priority tasks. Today = open tasks anywhere that are due or scheduled today (or late),
+  // in progress, or written in today's note. Priority = other open tasks in a day that carry a priority. Each highest first.
+  const todayS = localDate(), todayP = dailyPath(todayS);
+  const forToday = t => t.path === todayP || matchWhen(t, 'today');
+  const openT = allTasks().filter(isOpenT);
+  const tts = sortTasks(openT.filter(forToday), { sort: 'priority' });
+  const pts = sortTasks(openT.filter(t => isDaily(t.path) && t.pri !== 2 && !forToday(t)), { sort: 'priority' });
+  const TS = tasksState(); TS.byId = TS.byId || new Map(); for (const t of [...tts, ...pts]) TS.byId.set(t.id, t);
+  const nAll = tts.length + pts.length, ttShow = tts.slice(0, 12), ptShow = pts.slice(0, Math.max(0, 12 - ttShow.length));
+  const tgrp = (name, all, shown) => (shown.length ? `${tts.length && pts.length ? `<h4 class="dtgrp">${name} <small>${all.length}</small></h4>` : ''}<div class="tlist">${shown.map(t => taskRow(t, { sel: new Set() })).join('')}</div>` : '');
+  const prio = `<section class="psec wide ptasks dprio"><h3>${tts.length && !pts.length ? 'Today' : 'Today and priority'} ${nAll ? `<small>${nAll}</small>` : ''}</h3>`
+    + (nAll ? tgrp('Today', tts, ttShow) + tgrp('Priority', pts, ptShow) + `<button class="tmorebtn" data-dprio="${tts.length ? 'today' : 'pri'}">${nAll > 12 ? `See all ${nAll} on the Tasks page` : 'Open in Tasks'}</button>`
+      : '<p class="none">Tasks due today, late, in progress or written in today\'s note show here, then open tasks in your days that have a priority. Add a due date with <b>/due</b>, or a priority with <b>/priority</b> or by typing <b>!high</b> after a task.</p>') + '</section>';
   Q.obj.innerHTML = head + tiles + `<div class="pgrid dgrid">${prio}${heat}${otd}${recent}${high}${lsec}${tsec}${fun}</div>`;
 }
 
@@ -7657,7 +7664,8 @@ function wireTasks(Q) {
     const S = tasksState(), t0 = e.target;
     if (t0.closest('a.wl, a.tag')) return; // links: handled by the object page click handler
     const plt = t0.closest('[data-pltasks]'); if (plt) { open('@tasks'); applyView('active'); S.cfg.q = (plt.dataset.pltasks[0] === '@' ? labelOf(plt.dataset.pltasks) : places.get(plt.dataset.pltasks)?.name) || ''; S.cfg.group = 'due'; return cfgChanged(); }
-    if (t0.closest('[data-dprio]')) { open('@tasks'); applyView('active'); S.cfg.pri = PRI.filter(p => p.w !== 2).map(p => p.k); S.cfg.group = 'priority'; return cfgChanged(); }
+    const dp = t0.closest('[data-dprio]'); if (dp && dp.dataset.dprio === 'today') { open('@tasks'); applyView('today'); return cfgChanged(); }
+    if (dp) { open('@tasks'); applyView('active'); S.cfg.pri = PRI.filter(p => p.w !== 2).map(p => p.k); S.cfg.group = 'priority'; return cfgChanged(); }
     const pt = t0.closest('[data-ptasks]'); if (pt) { open('@tasks'); applyView('active'); S.cfg.people = [pt.dataset.ptasks]; S.cfg.group = 'due'; return cfgChanged(); }
     if (Q.active !== '@tasks' && !t0.closest('.ptasks')) return;
     const av = t0.closest('[data-person]'); if (av) return open(personPath(av.dataset.person), e.ctrlKey || e.metaKey ? { newTab: true } : {});
